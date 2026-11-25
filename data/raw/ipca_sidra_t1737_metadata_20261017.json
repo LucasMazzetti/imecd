@@ -1,0 +1,13 @@
+{
+  "fonte_oficial": "IBGE - Sistema IBGE de Recuperação Automática (SIDRA)",
+  "tabela": "1737",
+  "variaveis_solicitadas": [
+    "63",
+    "2266"
+  ],
+  "url_consulta": "https://apisidra.ibge.gov.br/values/t/1737/n1/all/v/63,2266/p/all",
+  "data_hora_extracao_utc": "2026-10-17T04:39:59.443278+00:00",
+  "arquivo_bruto": "ipca_sidra_t1737_raw_20261017.json",
+  "sha256_bruto": "2441514a912cd767f2efca8d1deb0d72bb03150db9810dfb243c0658643b15f8",
+  "total_registros_json": 1125
+}

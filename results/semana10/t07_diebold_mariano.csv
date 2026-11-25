@@ -1,0 +1,7 @@
+modelo A,modelo B,Δ perda média (A−B),DM-HLN,p-valor (bilateral)
+ARIMA,Ingênuo,-0.0281,-2.7458,0.0068
+Ridge,Ingênuo,-0.028,-2.2988,0.0228
+Random Forest,Ingênuo,-0.0256,-1.8206,0.0706
+Ridge,ARIMA,0.0001,0.0207,0.9835
+Random Forest,ARIMA,0.0024,0.2759,0.783
+Random Forest,Ridge,0.0023,0.3658,0.715
