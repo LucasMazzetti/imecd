@@ -1,43 +1,78 @@
 protocolo,janela,h,modelo,situacao,segundos_calculo,horizontes_calculados_juntos,n_linhas,n_fallbacks,n_nao_convergidas,n_avisos_convergencia,hash_configuracao
-P3,expansiva,1,ingenuo,cache,4.496,1 2 3 6 12,144,,,,91a71090be736f1a93a049303d9bebe7e12682301df0d5297e985fc2b6c6dd49
-P3,expansiva,1,media12,cache,4.455,1 2 3 6 12,144,,,,ee0a154f4be1ae8b8634d97615a76e58f01428692e79537a4b0a752dc481a372
-P3,expansiva,1,sazonal,cache,4.47,1 2 3 6 12,144,,,,5f29bbc73ef27d95b9cb4fcc277036f8cbcb9d101c39822a30d33bcb360e9d33
-P3,expansiva,1,ar_sazonal,cache,5.395,1 2 3 6 12,144,0,0,0,c1c782387e1c0c9bfc577369b2974e6fedb750c4de3d51fe5de8a29ee38a8007
-P3,expansiva,1,sarima,cache,26.35,1 2 3 6 12,144,0,4,11,01e6e96902ac368e9dac25e940864c6ebdc91a81ac3525206101550fbb9f3790
-P3,expansiva,1,ridge,cache,23.328,1,144,,,,45bbe2a320e365b4cb8fd984a6b1400a78d468c6df78118b12ba2f26803fcf18
-P3,expansiva,1,rf,cache,154.889,1,144,,,,6773c0b72798ec3cb467dc0773f12f4bc9d7eed8dff1931e49642d5237d3c5d3
-P3,expansiva,2,ingenuo,cache,4.496,1 2 3 6 12,144,,,,969695e60ac88f09da7fbfe77f9fcd867c2428f4ce7820fb10bff8ca8ecf3f15
-P3,expansiva,2,media12,cache,4.455,1 2 3 6 12,144,,,,65f1fdaa69b51350caad30ed886924e4009e459a7ae5374aef7b7a89a6f898c0
-P3,expansiva,2,sazonal,cache,4.47,1 2 3 6 12,144,,,,a86ab5848db409baf1fb50fac66578b9e70c7a118700c6f2d1d9ff70d3b7e262
-P3,expansiva,2,ar_sazonal,cache,5.395,1 2 3 6 12,144,0,0,0,ea8279cffbace9ea9d1e094b88ceb416485ae2da968ca1767d499a2e51082f5d
-P3,expansiva,2,sarima,cache,26.35,1 2 3 6 12,144,0,4,11,6eb81bae232a9c1225169ae5d1f5e31494fc50ff36d6a1cd695978170c4ce996
-P3,expansiva,2,ridge,cache,23.037,2,144,,,,874a850ea477ddc989c67058b84294792c13d87c5f22d0cd77b479c9301c3a56
-P3,expansiva,2,rf,cache,147.264,2,144,,,,89ca4b4256c99c5c0196efc53267af0ab372bff00674d9f5b6d8171b4ba04d01
-P3,expansiva,3,ingenuo,cache,4.496,1 2 3 6 12,144,,,,8ed95000431af74781caa4818ae06f740c5c66c6b1ea5d467e862b2c2381d749
-P3,expansiva,3,media12,cache,4.455,1 2 3 6 12,144,,,,ad860547b64b4b9a318014f2e40af91d48a5ac6520c6c4d503a7cec2b7acaac3
-P3,expansiva,3,sazonal,cache,4.47,1 2 3 6 12,144,,,,f7f30ca6ac6cb12e85fdbd018916abe358ed6394d22a4718eede28e2dfe1111b
-P3,expansiva,3,ar_sazonal,cache,5.395,1 2 3 6 12,144,0,0,0,bfb448e4ca62a84b58cbac87cdfe803719444beedb0dc68aa7fff7a2a962301c
-P3,expansiva,3,sarima,cache,26.35,1 2 3 6 12,144,0,4,11,0ae7869967b98fe193d9a86f3107871ef6c0d3f27c20ee940cad374275341fa7
-P3,expansiva,3,ridge,cache,21.832,3,144,,,,ae0819f39ce872f10b73b0c6ec9a78003d50d1149680679bc15be6809d551511
-P3,expansiva,3,rf,cache,137.422,3,144,,,,4eb2680d2399f3376e2f83fce7b9098c3f62c9aa6e8b263a851a48a999b06dfd
-P3,expansiva,6,ingenuo,cache,4.496,1 2 3 6 12,144,,,,5830747b16c7ba2cb82e182d9376356279ad5582da7d45ceefdc202775f0d847
-P3,expansiva,6,media12,cache,4.455,1 2 3 6 12,144,,,,d9c78cdaf344e7980a55d9d1854eed029b581e495f6fa13d9b142e7a711f17e7
-P3,expansiva,6,sazonal,cache,4.47,1 2 3 6 12,144,,,,18a587d41a55c1d0f0756f9ddf8dd61935ea7a5dc96c1ea4cc9f86c257610cd7
-P3,expansiva,6,ar_sazonal,cache,5.395,1 2 3 6 12,144,0,0,0,f984cedd9f74efc4f84d507f42c3cab76825025d6238e13c28bf9b7416af218a
-P3,expansiva,6,sarima,cache,26.35,1 2 3 6 12,144,0,4,11,4070137fb7a2488c43d80dd6ee8ab70850874f4c8e4a4f3ec60410c657e54a1f
-P3,expansiva,6,ridge,cache,21.049,6,144,,,,3e7c2043c4b7355757c5dc81241fc31ae7f4574688cfd1574abb1f54fae6e12b
-P3,expansiva,6,rf,cache,136.13,6,144,,,,f1105ee4e4f5d49729a1168941805a8094c2d6f82ea09cfac5a62002b8c1fe89
-P3,expansiva,12,ingenuo,cache,4.496,1 2 3 6 12,144,,,,02595f4e21cad4f19da41bafe85683b0974f86e3ae70f2159de4a898019b30f8
-P3,expansiva,12,media12,cache,4.455,1 2 3 6 12,144,,,,f3eb377a2da8d563d69059185d5cfff3f2764d73ce0d74a22c395801c76de6f9
-P3,expansiva,12,sazonal,cache,4.47,1 2 3 6 12,144,,,,75c98737ad9ef285078d1c117b4e18bd295da156a2237e4e46ad3cd7b1894dac
-P3,expansiva,12,ar_sazonal,cache,5.395,1 2 3 6 12,144,0,0,0,71ae61a7fac0718f2b6fa8ba664e554360f37007edb1d0e1dc04bf639baa69ab
-P3,expansiva,12,sarima,cache,26.35,1 2 3 6 12,144,0,4,11,01399c935818d3465c7be257e1b4052f5dbd86e7c4b68a764159d02148a6b2a5
-P3,expansiva,12,ridge,cache,21.047,12,144,,,,844be2c3fcb05d2afebbbfd20e8e3929da27843ac1d2cbfb0fcb17d5f30813ef
-P3,expansiva,12,rf,cache,135.773,12,144,,,,df6f01e6b36a3894b7eea70a1a9c3e043073c441fbdece577bbeb09f4b2b51d0
-semana10,expansiva,1,ingenuo,cache,0.948,1,156,,,,09fce76eb743a4ae206b6c016c2a34d686253542316b0a141d6a99ba1eacf1a5
-semana10,expansiva,1,media12,cache,0.948,1,156,,,,06ccbf924288b6d7a40a2fd027a5b4e15e04e18934df1ba9ff2a42818ec706eb
-semana10,expansiva,1,sazonal,cache,0.946,1,156,,,,db18c79bd8f6e13473de4022cbf4fec6c4bfa53f1aab95105c5b7cc34db0d91e
-semana10,expansiva,1,ar_sazonal,cache,5.241,1,156,0,0,0,8849113334c0ea5ebde07658040972f328b55da66ebf959acedb6f82f43f503c
-semana10,expansiva,1,sarima,cache,24.609,1,156,0,5,9,d3be804f4fb01dea675634d170fd76514e43a2b2d151178dff6d98e1ced7778d
-semana10,expansiva,1,ridge,cache,35.692,1,156,,,,f605cf008d18f7778a2f5d41764af5455c825b81c6ce9435e752fa335a53a050
-semana10,expansiva,1,rf,cache,184.663,1,156,,,,19832f65c9a88c35dcddd45883319c22d67902c6b9b3c11ea2345d60cf384dda
+P3,expansiva,1,ingenuo,cache (não pedido nesta execução),4.496,1 2 3 6 12,144,,,,91a71090be736f1a93a049303d9bebe7e12682301df0d5297e985fc2b6c6dd49
+P3,expansiva,1,media12,cache (não pedido nesta execução),4.455,1 2 3 6 12,144,,,,ee0a154f4be1ae8b8634d97615a76e58f01428692e79537a4b0a752dc481a372
+P3,expansiva,1,sazonal,cache (não pedido nesta execução),4.47,1 2 3 6 12,144,,,,5f29bbc73ef27d95b9cb4fcc277036f8cbcb9d101c39822a30d33bcb360e9d33
+P3,expansiva,1,ar_sazonal,cache (não pedido nesta execução),5.395,1 2 3 6 12,144,0,0,0,c1c782387e1c0c9bfc577369b2974e6fedb750c4de3d51fe5de8a29ee38a8007
+P3,expansiva,1,sarima,cache (não pedido nesta execução),26.35,1 2 3 6 12,144,0,4,11,01e6e96902ac368e9dac25e940864c6ebdc91a81ac3525206101550fbb9f3790
+P3,expansiva,1,ridge,cache (não pedido nesta execução),23.328,1,144,,,,45bbe2a320e365b4cb8fd984a6b1400a78d468c6df78118b12ba2f26803fcf18
+P3,expansiva,1,rf,cache (não pedido nesta execução),154.889,1,144,,,,6773c0b72798ec3cb467dc0773f12f4bc9d7eed8dff1931e49642d5237d3c5d3
+P3,expansiva,2,ingenuo,cache (não pedido nesta execução),4.496,1 2 3 6 12,144,,,,969695e60ac88f09da7fbfe77f9fcd867c2428f4ce7820fb10bff8ca8ecf3f15
+P3,expansiva,2,media12,cache (não pedido nesta execução),4.455,1 2 3 6 12,144,,,,65f1fdaa69b51350caad30ed886924e4009e459a7ae5374aef7b7a89a6f898c0
+P3,expansiva,2,sazonal,cache (não pedido nesta execução),4.47,1 2 3 6 12,144,,,,a86ab5848db409baf1fb50fac66578b9e70c7a118700c6f2d1d9ff70d3b7e262
+P3,expansiva,2,ar_sazonal,cache (não pedido nesta execução),5.395,1 2 3 6 12,144,0,0,0,ea8279cffbace9ea9d1e094b88ceb416485ae2da968ca1767d499a2e51082f5d
+P3,expansiva,2,sarima,cache (não pedido nesta execução),26.35,1 2 3 6 12,144,0,4,11,6eb81bae232a9c1225169ae5d1f5e31494fc50ff36d6a1cd695978170c4ce996
+P3,expansiva,2,ridge,cache (não pedido nesta execução),23.037,2,144,,,,874a850ea477ddc989c67058b84294792c13d87c5f22d0cd77b479c9301c3a56
+P3,expansiva,2,rf,cache (não pedido nesta execução),147.264,2,144,,,,89ca4b4256c99c5c0196efc53267af0ab372bff00674d9f5b6d8171b4ba04d01
+P3,expansiva,3,ingenuo,cache (não pedido nesta execução),4.496,1 2 3 6 12,144,,,,8ed95000431af74781caa4818ae06f740c5c66c6b1ea5d467e862b2c2381d749
+P3,expansiva,3,media12,cache (não pedido nesta execução),4.455,1 2 3 6 12,144,,,,ad860547b64b4b9a318014f2e40af91d48a5ac6520c6c4d503a7cec2b7acaac3
+P3,expansiva,3,sazonal,cache (não pedido nesta execução),4.47,1 2 3 6 12,144,,,,f7f30ca6ac6cb12e85fdbd018916abe358ed6394d22a4718eede28e2dfe1111b
+P3,expansiva,3,ar_sazonal,cache (não pedido nesta execução),5.395,1 2 3 6 12,144,0,0,0,bfb448e4ca62a84b58cbac87cdfe803719444beedb0dc68aa7fff7a2a962301c
+P3,expansiva,3,sarima,cache (não pedido nesta execução),26.35,1 2 3 6 12,144,0,4,11,0ae7869967b98fe193d9a86f3107871ef6c0d3f27c20ee940cad374275341fa7
+P3,expansiva,3,ridge,cache (não pedido nesta execução),21.832,3,144,,,,ae0819f39ce872f10b73b0c6ec9a78003d50d1149680679bc15be6809d551511
+P3,expansiva,3,rf,cache (não pedido nesta execução),137.422,3,144,,,,4eb2680d2399f3376e2f83fce7b9098c3f62c9aa6e8b263a851a48a999b06dfd
+P3,expansiva,6,ingenuo,cache (não pedido nesta execução),4.496,1 2 3 6 12,144,,,,5830747b16c7ba2cb82e182d9376356279ad5582da7d45ceefdc202775f0d847
+P3,expansiva,6,media12,cache (não pedido nesta execução),4.455,1 2 3 6 12,144,,,,d9c78cdaf344e7980a55d9d1854eed029b581e495f6fa13d9b142e7a711f17e7
+P3,expansiva,6,sazonal,cache (não pedido nesta execução),4.47,1 2 3 6 12,144,,,,18a587d41a55c1d0f0756f9ddf8dd61935ea7a5dc96c1ea4cc9f86c257610cd7
+P3,expansiva,6,ar_sazonal,cache (não pedido nesta execução),5.395,1 2 3 6 12,144,0,0,0,f984cedd9f74efc4f84d507f42c3cab76825025d6238e13c28bf9b7416af218a
+P3,expansiva,6,sarima,cache (não pedido nesta execução),26.35,1 2 3 6 12,144,0,4,11,4070137fb7a2488c43d80dd6ee8ab70850874f4c8e4a4f3ec60410c657e54a1f
+P3,expansiva,6,ridge,cache (não pedido nesta execução),21.049,6,144,,,,3e7c2043c4b7355757c5dc81241fc31ae7f4574688cfd1574abb1f54fae6e12b
+P3,expansiva,6,rf,cache (não pedido nesta execução),136.13,6,144,,,,f1105ee4e4f5d49729a1168941805a8094c2d6f82ea09cfac5a62002b8c1fe89
+P3,expansiva,12,ingenuo,cache (não pedido nesta execução),4.496,1 2 3 6 12,144,,,,02595f4e21cad4f19da41bafe85683b0974f86e3ae70f2159de4a898019b30f8
+P3,expansiva,12,media12,cache (não pedido nesta execução),4.455,1 2 3 6 12,144,,,,f3eb377a2da8d563d69059185d5cfff3f2764d73ce0d74a22c395801c76de6f9
+P3,expansiva,12,sazonal,cache (não pedido nesta execução),4.47,1 2 3 6 12,144,,,,75c98737ad9ef285078d1c117b4e18bd295da156a2237e4e46ad3cd7b1894dac
+P3,expansiva,12,ar_sazonal,cache (não pedido nesta execução),5.395,1 2 3 6 12,144,0,0,0,71ae61a7fac0718f2b6fa8ba664e554360f37007edb1d0e1dc04bf639baa69ab
+P3,expansiva,12,sarima,cache (não pedido nesta execução),26.35,1 2 3 6 12,144,0,4,11,01399c935818d3465c7be257e1b4052f5dbd86e7c4b68a764159d02148a6b2a5
+P3,expansiva,12,ridge,cache (não pedido nesta execução),21.047,12,144,,,,844be2c3fcb05d2afebbbfd20e8e3929da27843ac1d2cbfb0fcb17d5f30813ef
+P3,expansiva,12,rf,cache (não pedido nesta execução),135.773,12,144,,,,df6f01e6b36a3894b7eea70a1a9c3e043073c441fbdece577bbeb09f4b2b51d0
+P3,deslizante96,1,ingenuo,calculado,2.967,1 2 3 6 12,144,,,,3a88451c2e4ce66dfc532932ccb86a9f643dbbda10fcef9b533529599b450b04
+P3,deslizante96,1,media12,calculado,2.922,1 2 3 6 12,144,,,,54f9ee150d426f23b7ab7dc573e70d15b0d2b070dee098ee60cf6dd55e6b7572
+P3,deslizante96,1,sazonal,calculado,3.023,1 2 3 6 12,144,,,,cf677596deff47e58c0560932ae03047c95a4a2bf35213f153025b01bc23cf00
+P3,deslizante96,1,ar_sazonal,calculado,5.001,1 2 3 6 12,144,0,0,0,5e5cffadcf28a30dd655bb9575e7d3b57aa13c5e280a4e81cc8083cd68476780
+P3,deslizante96,1,sarima,calculado,15.214,1 2 3 6 12,144,0,7,9,125bc05b10ff2804c453c093ad04930ddd62c809526b09ba2599c1767942965d
+P3,deslizante96,1,ridge,calculado,20.952,1,144,,,,efd58bf517d367fa2c141f15262172d07741b1b139678cda4365b81fdc12287f
+P3,deslizante96,1,rf,calculado,139.828,1,144,,,,42512bdba0ac21e85964992f43ae1ca8bf16095973c7f36c824c18aeb79ae368
+P3,deslizante96,2,ingenuo,calculado,2.967,1 2 3 6 12,144,,,,5ab76881cd5a2d3fb2e150d5b75bf9aad53e85953f9a39e6a1e77162fe3c3a8c
+P3,deslizante96,2,media12,calculado,2.922,1 2 3 6 12,144,,,,bc09e6e31c3ef95206079ab8971aefba5f2ca27fea36c4c946810dd5c1d7f204
+P3,deslizante96,2,sazonal,calculado,3.023,1 2 3 6 12,144,,,,2986a5c707fe997554cfd12ec5e4c0166a54c790502a6ef486b6578a8aeb317d
+P3,deslizante96,2,ar_sazonal,calculado,5.001,1 2 3 6 12,144,0,0,0,1793cf8fb7bf9f83bab3e6efdf23b57f1956c2c2b24e951c5e56b36f1e3f7789
+P3,deslizante96,2,sarima,calculado,15.214,1 2 3 6 12,144,0,7,9,eea0c162575f49b220f43a417d9396dd8a548a0a147a2bbf4e1bd7ba1df1d3ec
+P3,deslizante96,2,ridge,calculado,20.65,2,144,,,,f8fc8a06d8b1ec40d405d38f5446570a4fb953e42240fe0b6418531ee94766bf
+P3,deslizante96,2,rf,calculado,137.228,2,144,,,,d96a99fec89fa1734c6707465a479f8a6eae4bdce8922a4c781b18d5cb1c39f6
+P3,deslizante96,3,ingenuo,calculado,2.967,1 2 3 6 12,144,,,,30a4c4296f20fe0ef51bb11dc69706d09b6dff3da1c45b00f30898dc9f40790b
+P3,deslizante96,3,media12,calculado,2.922,1 2 3 6 12,144,,,,994ebeeae6f50012a693faba2fbd0e5f73f8f4a2511c7c84319df6c2cc6be8fe
+P3,deslizante96,3,sazonal,calculado,3.023,1 2 3 6 12,144,,,,9ca4b4a24fa4c43ffa3dd04c33e27fa28b1219bcff9a2edb8965ee12b6d21505
+P3,deslizante96,3,ar_sazonal,calculado,5.001,1 2 3 6 12,144,0,0,0,dd6d9876a53a41d3d3009e9dab0f51ddaa8b2589a45b0d9536cba4d10b5ef86f
+P3,deslizante96,3,sarima,calculado,15.214,1 2 3 6 12,144,0,7,9,6c3441077f57f79e4b63a2759c69db9324250203feac8197e0034a6f119dd988
+P3,deslizante96,3,ridge,calculado,20.503,3,144,,,,4775ca70cf292d344ed2529ba684c54cf17fd531d57c96537cb253e8594f768d
+P3,deslizante96,3,rf,calculado,183.337,3,144,,,,006c7ec9f7ee8f34769463695921592f15ee82d46599511ce0ba24c925edceb0
+P3,deslizante96,6,ingenuo,calculado,2.967,1 2 3 6 12,144,,,,1d1e29f6a482a7e3b00dc32f24c9d7d3337f219f8133fabe98c4b164325acf74
+P3,deslizante96,6,media12,calculado,2.922,1 2 3 6 12,144,,,,db5a8651e624c1e54b4a30172c4ef411903035dee80e830f3a04b6b8637beb6a
+P3,deslizante96,6,sazonal,calculado,3.023,1 2 3 6 12,144,,,,9319bb158a3f11a937bd95d0fcb5e65ca5f0362100141227928cde391bc4633e
+P3,deslizante96,6,ar_sazonal,calculado,5.001,1 2 3 6 12,144,0,0,0,c1f5e0ca4499b54ae6b9fa2980f704fcfe3f8332daf92895765ee372987afacb
+P3,deslizante96,6,sarima,calculado,15.214,1 2 3 6 12,144,0,7,9,2e56f5a6920996336b1a22df66b97ebf04e4917d8b7a3ddf242e19f6d3cdd917
+P3,deslizante96,6,ridge,calculado,20.482,6,144,,,,9c17885e6030be25e3a1c3d499cb512ee3d64aa9baf6f63deeb870fd9642c3b9
+P3,deslizante96,6,rf,calculado,175.466,6,144,,,,d8390e204978ba84eff2fbaace5b91a5278fb1a6dc7b831b0f6729aa5a9eef6b
+P3,deslizante96,12,ingenuo,calculado,2.967,1 2 3 6 12,144,,,,74c11fc6746171dbe8bbfe9fc87494d6fe992f1ff3e06250e336159d4c209757
+P3,deslizante96,12,media12,calculado,2.922,1 2 3 6 12,144,,,,71452408c381955c641ece8746ebba5976452d4a988038039a3342b7f36251ac
+P3,deslizante96,12,sazonal,calculado,3.023,1 2 3 6 12,144,,,,baac48bfa2596e353d9eb0cf0bd7668c6957841d320b9e92bce6258d8df9314c
+P3,deslizante96,12,ar_sazonal,calculado,5.001,1 2 3 6 12,144,0,0,0,e200b9a3f26ffa7b2d00a58cc70c69cde7aa729000ab74c7f4760a16fcf3c029
+P3,deslizante96,12,sarima,calculado,15.214,1 2 3 6 12,144,0,7,8,18a2f2d70b0592b760ed9824fb86dad942a32a0d994f5a49ad88dbe088deb073
+P3,deslizante96,12,ridge,calculado,20.521,12,144,,,,9bf137990452913152c4b2747203dbf8b4bd8357caf24db95e785729bce05362
+P3,deslizante96,12,rf,calculado,139.796,12,144,,,,892673a5b3cf43bb291cfaac70150f05c1adf01c01a3cc0cf03f640353319bbf
+semana10,expansiva,1,ingenuo,cache (não pedido nesta execução),0.948,1,156,,,,09fce76eb743a4ae206b6c016c2a34d686253542316b0a141d6a99ba1eacf1a5
+semana10,expansiva,1,media12,cache (não pedido nesta execução),0.948,1,156,,,,06ccbf924288b6d7a40a2fd027a5b4e15e04e18934df1ba9ff2a42818ec706eb
+semana10,expansiva,1,sazonal,cache (não pedido nesta execução),0.946,1,156,,,,db18c79bd8f6e13473de4022cbf4fec6c4bfa53f1aab95105c5b7cc34db0d91e
+semana10,expansiva,1,ar_sazonal,cache (não pedido nesta execução),5.241,1,156,0,0,0,8849113334c0ea5ebde07658040972f328b55da66ebf959acedb6f82f43f503c
+semana10,expansiva,1,sarima,cache (não pedido nesta execução),24.609,1,156,0,5,9,d3be804f4fb01dea675634d170fd76514e43a2b2d151178dff6d98e1ced7778d
+semana10,expansiva,1,ridge,cache (não pedido nesta execução),35.692,1,156,,,,f605cf008d18f7778a2f5d41764af5455c825b81c6ce9435e752fa335a53a050
+semana10,expansiva,1,rf,cache (não pedido nesta execução),184.663,1,156,,,,19832f65c9a88c35dcddd45883319c22d67902c6b9b3c11ea2345d60cf384dda

@@ -257,3 +257,96 @@ def test_log_de_execucao(previsoes: pd.DataFrame) -> None:
     sarima = log[log["modelo"] == "sarima"]
     assert sarima[["n_fallbacks", "n_nao_convergidas", "n_avisos_convergencia"]].notna().all().all()
     assert len(log[log["protocolo"] == "semana10"]) == 7
+
+
+# ============================================================ WP-07: janela deslizante96
+N_TREINO_DESLIZANTE = {1: 84, 2: 83, 3: 82, 6: 79, 12: 73}
+
+
+def test_e3_previsoes_duas_janelas(previsoes: pd.DataFrame) -> None:
+    """e3_previsoes.csv com expansiva e deslizante96: 10.080 linhas, 144 por (janela, h, modelo) e índices idênticos por (janela, h)."""
+    assert len(previsoes) == 10_080
+    contagem = previsoes.groupby(["janela", "h", "modelo"]).size()
+    assert set(contagem.index) == {(j, h, m) for j in ("expansiva", "deslizante96") for h in HORIZONTES_P3 for m in MODELOS_7}
+    assert (contagem == 144).all()
+    for (janela, h), bloco in previsoes.groupby(["janela", "h"]):
+        indices = {tuple(zip(g["origem_m_t"], g["alvo"])) for _, g in bloco.groupby("modelo")}
+        assert len(indices) == 1, f"índices diferentes em {janela}/h={h}"
+    # mesmas origens e alvos nas duas janelas para cada h
+    for h in HORIZONTES_P3:
+        exp = previsoes[(previsoes["janela"] == "expansiva") & (previsoes["h"] == h) & (previsoes["modelo"] == "rf")]
+        des = previsoes[(previsoes["janela"] == "deslizante96") & (previsoes["h"] == h) & (previsoes["modelo"] == "rf")]
+        assert list(exp["alvo"]) == list(des["alvo"]) and list(exp["origem_m_t"]) == list(des["origem_m_t"])
+
+
+def test_deslizante96_n_treino(previsoes: pd.DataFrame) -> None:
+    """deslizante96: ML com 85 − h linhas em toda origem (84, 83, 82, 79, 73 na primeira) e demais modelos com 96 observações."""
+    des = previsoes[previsoes["janela"] == "deslizante96"]
+    ml_ = des[des["modelo"].isin(["ridge", "rf"])]
+    assert (ml_["n_treino"] == 85 - ml_["h"]).all()
+    primeira = ml_.groupby(["h", "modelo"])["n_treino"].first()
+    for modelo in ("ridge", "rf"):
+        assert {h: int(primeira[(h, modelo)]) for h in HORIZONTES_P3} == N_TREINO_DESLIZANTE
+    assert (des[~des["modelo"].isin(["ridge", "rf"])]["n_treino"] == 96).all()
+
+
+@pytest.mark.parametrize("h", HORIZONTES_P3)
+def test_recorte_deslizante96_protocolo(h: int) -> None:
+    """Recorte estrito: a série da origem vai de m(t) − 95 a m(t) (96 meses) e o treino do ML tem 85 − h linhas, sem dado anterior a m(t) − 95."""
+    from imecd.atributos import COLUNA_DATA_ALVO, construir_atributos
+    from imecd.dados import carregar_ipca
+    from imecd.protocolo import meses, recortar_serie_origem, treino_ml
+
+    y = carregar_ipca()
+    base = construir_atributos(y, h)
+    origens = gerar_origens_alvos("P3", h)["origem_m_t"]
+    for m_t in (origens.iloc[0], origens.iloc[72], origens.iloc[-1]):
+        info = recortar_serie_origem(y, m_t, "deslizante96")
+        assert len(info) == 96 and info.index[0] == m_t - meses(95) and info.index[-1] == m_t
+        tr = treino_ml(base, m_t, h, "deslizante96")
+        assert len(tr) == 85 - h
+        assert tr.index.min() == m_t - meses(84) and tr.index.max() == m_t - meses(h)
+        assert tr.index.min() - meses(11) == m_t - meses(95)  # lag_12 da linha mais antiga = m(t) − 95
+        assert pd.DatetimeIndex(tr[COLUNA_DATA_ALVO]).max() == m_t
+
+
+@pytest.mark.parametrize("h", [1, 6, 12])
+def test_deslizante96_reproduz_so_com_96_meses(previsoes: pd.DataFrame, h: int) -> None:
+    """Contraprova: recalculando com uma série que contém SÓ os 96 meses m(t) − 95 … m(t), ar_sazonal, ridge, benchmarks e rf reproduzem o arquivo."""
+    from imecd.atributos import construir_atributos
+    from imecd.benchmarks import prever_benchmark_origem
+    from imecd.dados import carregar_ipca
+    from imecd.econometria import estimar_ar_sazonal_origem
+    from imecd.ml import prever_rf, prever_ridge
+    from imecd.protocolo import linha_teste, meses, treino_ml
+
+    y = carregar_ipca()
+    des = previsoes[(previsoes["janela"] == "deslizante96") & (previsoes["h"] == h)].set_index(["modelo", "origem_m_t"])
+    origens = gerar_origens_alvos("P3", h)["origem_m_t"]
+    for i, m_t in enumerate((origens.iloc[0], origens.iloc[71], origens.iloc[-1])):
+        so96 = y.loc[m_t - meses(95):m_t]
+        assert len(so96) == 96
+        chave = f"{m_t:%Y-%m}"
+        for b in ("ingenuo", "media12", "sazonal"):
+            assert prever_benchmark_origem(so96, b, h) == des.loc[(b, chave), "previsto"]
+        assert estimar_ar_sazonal_origem(so96, (h,)).previsoes[h] == des.loc[("ar_sazonal", chave), "previsto"]
+        base96 = construir_atributos(so96, h)
+        tr, te = treino_ml(base96, m_t, h, "deslizante96"), linha_teste(base96, m_t, h)
+        previsto, alpha = prever_ridge(tr, te, h, "deslizante96")
+        assert previsto == des.loc[("ridge", chave), "previsto"]
+        assert json.loads(des.loc[("ridge", chave), "parametros"])["alpha"] == alpha
+        if i == 0:  # RF final (500 árvores) com os hiperparâmetros vigentes registrados no arquivo
+            params = json.loads(des.loc[("rf", chave), "parametros"])
+            assert prever_rf(tr, te, params, h, "deslizante96") == des.loc[("rf", chave), "previsto"]
+
+
+def test_log_deslizante96() -> None:
+    """e3_log_execucao.csv traz as 35 combinações de cada janela, com tempos positivos e diagnósticos do sarima na deslizante96."""
+    log = pd.read_csv(RAIZ / rodar.ARQ_LOG)
+    p3 = log[log["protocolo"] == "P3"]
+    assert p3.groupby("janela").size().to_dict() == {"deslizante96": 35, "expansiva": 35}
+    des = p3[p3["janela"] == "deslizante96"]
+    assert (des["n_linhas"] == 144).all() and (des["segundos_calculo"] > 0).all()
+    sarima = des[des["modelo"] == "sarima"]
+    assert len(sarima) == 5
+    assert sarima[["n_fallbacks", "n_nao_convergidas", "n_avisos_convergencia"]].notna().all().all()
