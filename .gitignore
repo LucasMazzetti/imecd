@@ -3,3 +3,6 @@ __pycache__/
 .ipynb_checkpoints/
 *.pyc
 .pytest_cache/
+
+# cache do executor da Etapa 3 (recalculável; ver scripts/rodar_etapa3.py)
+results/predictions/.cache_p3/

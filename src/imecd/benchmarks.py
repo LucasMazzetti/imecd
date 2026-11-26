@@ -146,13 +146,16 @@ def executar_benchmarks_p3(
     serie: pd.Series,
     horizontes: tuple[int, ...] = HORIZONTES_P3,
     janela: str = "expansiva",
+    modo: str = "P3",
 ) -> pd.DataFrame:
     """Executa ``ingenuo``, ``media12`` e ``sazonal`` no protocolo P3 e devolve o formato longo da Seção 6.5.
 
-    Para cada h, as origens e alvos são os de ``gerar_origens_alvos("P3", h)`` (alvos
-    2014-01 a 2025-12, N = 144). Em cada origem a informação é ``recortar_serie_origem``
+    Para cada h, as origens e alvos são os de ``gerar_origens_alvos(modo, h)`` (no P3,
+    alvos 2014-01 a 2025-12, N = 144; ``modo="semana10"``, só h = 1, alvos 2013-01 a
+    2025-12, N = 156, usado na âncora com a Semana 10 e rotulado ``protocolo =
+    "semana10"``). Em cada origem a informação é ``recortar_serie_origem``
     (``y[:m(t)]`` ou os 96 meses da ``deslizante96``). Colunas, nesta ordem:
-    ``protocolo`` ("P3"), ``janela``, ``h``, ``modelo``, ``origem_m_t`` e ``alvo``
+    ``protocolo`` ("P3" ou o modo), ``janela``, ``h``, ``modelo``, ``origem_m_t`` e ``alvo``
     ("AAAA-MM"), ``observado``, ``previsto``, ``erro`` (observado − previsto),
     ``n_treino`` (observações da série recortada na origem) e ``parametros`` (JSON curto).
 
@@ -162,10 +165,10 @@ def executar_benchmarks_p3(
     mesmo h usam as mesmas origens e alvos. Não grava arquivos.
     """
     _validar_janela(janela)
-    validar_amostra_oficial(serie, modo="P3")
+    validar_amostra_oficial(serie, modo=modo)
     registros = []
     for h in horizontes:
-        tabela = gerar_origens_alvos(modo="P3", h=h)
+        tabela = gerar_origens_alvos(modo=modo, h=h)
         for m_t, alvo in zip(tabela["origem_m_t"], tabela["alvo"]):
             info = recortar_serie_origem(serie, m_t, janela=janela)
             observado = float(serie.loc[alvo])
@@ -173,7 +176,7 @@ def executar_benchmarks_p3(
                 previsto = prever_benchmark_origem(info, modelo, h)
                 registros.append(
                     {
-                        "protocolo": "P3",
+                        "protocolo": "P3" if modo == "P3" else modo,
                         "janela": janela,
                         "h": int(h),
                         "modelo": modelo,

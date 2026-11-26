@@ -12,8 +12,10 @@ Etapas executadas:
    e com os valores de referência da Seção 3.1 do plano (tolerância < 5e-5).
 4. Recalcula a estatística e o p-valor do teste de Diebold-Mariano (HLN, h = 1) e
    compara com results/semana10/t07_diebold_mariano.csv (tolerância < 5e-4).
-5. Mantém gancho estruturado para validar results/predictions/e3_previsoes.csv,
-   results/tables/e3_t01_metricas.csv e results/tables/e3_t02_dm.csv (a partir do WP-08).
+5. Valida results/predictions/e3_previsoes.csv quando existir (WP-06 em diante: esquema
+   da Seção 6.5, 144 previsões por (janela, h, modelo), índices idênticos entre modelos)
+   e exige results/tables/e3_t01_metricas.csv e e3_t02_dm.csv juntos com as previsões
+   quando qualquer tabela existir (WP-08 em diante).
 
 Imprime 'TUDO CONFERE' e encerra com código 0 se todas as verificações passarem;
 em caso de falha, imprime o erro específico e encerra com código 1.
@@ -223,7 +225,14 @@ def verificar_metricas_semana10(pasta_raiz: Path, falhas: list[str]) -> None:
 
 
 def verificar_gancho_etapa3(pasta_raiz: Path, falhas: list[str]) -> None:
-    """Gancho estruturado para validar as saídas da Etapa 3 (WP-08 em diante)."""
+    """Valida as saídas da Etapa 3 que já existirem (previsões a partir do WP-06; tabelas a partir do WP-08).
+
+    - Sem nenhum arquivo da Etapa 3: apenas informa.
+    - ``e3_previsoes.csv`` sozinho é um estado legítimo (WP-06/WP-07, antes do WP-08): é
+      validado por ``verificar_previsoes_etapa3``.
+    - Se ``e3_t01_metricas.csv`` ou ``e3_t02_dm.csv`` existir, exige os três arquivos juntos
+      (as tabelas dependem das previsões).
+    """
     arq_prev = pasta_raiz / "results" / "predictions" / "e3_previsoes.csv"
     arq_m = pasta_raiz / "results" / "tables" / "e3_t01_metricas.csv"
     arq_dm = pasta_raiz / "results" / "tables" / "e3_t02_dm.csv"
@@ -235,31 +244,101 @@ def verificar_gancho_etapa3(pasta_raiz: Path, falhas: list[str]) -> None:
         )
         return
 
+    print()
+    if arq_m.exists() or arq_dm.exists():
+        registrar_verificacao(
+            arq_prev.exists() and arq_m.exists() and arq_dm.exists(),
+            "Etapa 3: presença conjunta de e3_previsoes.csv, e3_t01_metricas.csv e e3_t02_dm.csv",
+            falhas,
+        )
+    else:
+        print(
+            "[info] Etapa 3: e3_previsoes.csv presente; e3_t01_metricas.csv e e3_t02_dm.csv "
+            "ainda não gerados (esperados a partir do WP-08)."
+        )
+    if arq_prev.exists():
+        verificar_previsoes_etapa3(arq_prev, falhas)
+
+
+COLUNAS_PREVISOES_E3 = [
+    "protocolo",
+    "janela",
+    "h",
+    "modelo",
+    "origem_m_t",
+    "alvo",
+    "observado",
+    "previsto",
+    "erro",
+    "n_treino",
+    "parametros",
+]
+MODELOS_E3 = ["ingenuo", "media12", "sazonal", "ar_sazonal", "sarima", "ridge", "rf"]
+HORIZONTES_E3 = [1, 2, 3, 6, 12]
+JANELAS_E3 = ["expansiva", "deslizante96"]
+
+
+def verificar_previsoes_etapa3(arq_prev: Path, falhas: list[str]) -> None:
+    """Confere e3_previsoes.csv contra a Seção 6.5 e a regra 6.3.6, sem depender do pacote imecd.
+
+    Exige: as 11 colunas da Seção 6.5 na ordem; ``protocolo`` = "P3"; janelas, horizontes
+    e modelos válidos (Seção 6.4); para cada (janela, h, modelo), 144 linhas com alvos
+    2014-01 a 2025-12 em ordem e sem repetição e ``alvo`` = ``origem_m_t`` + h; para cada
+    (janela, h), origens, alvos e observados idênticos entre modelos; valores finitos e
+    ``erro`` = ``observado`` − ``previsto`` (|diferença| ≤ 1e-12).
+    """
+    df = pd.read_csv(arq_prev, dtype={"origem_m_t": str, "alvo": str, "parametros": str})
     registrar_verificacao(
-        arq_prev.exists() and arq_m.exists() and arq_dm.exists(),
-        "Etapa 3: presença conjunta de e3_previsoes.csv, e3_t01_metricas.csv e e3_t02_dm.csv",
+        list(df.columns) == COLUNAS_PREVISOES_E3,
+        "Etapa 3: e3_previsoes.csv com as 11 colunas da Seção 6.5, na ordem",
         falhas,
     )
-    if not (arq_prev.exists() and arq_m.exists() and arq_dm.exists()):
+    if list(df.columns) != COLUNAS_PREVISOES_E3 or df.empty:
+        registrar_verificacao(not df.empty, "Etapa 3: e3_previsoes.csv não vazio", falhas)
         return
 
-    df_prev = pd.read_csv(arq_prev)
-    colunas_prev_esperadas = {
-        "protocolo",
-        "janela",
-        "h",
-        "modelo",
-        "origem_m_t",
-        "alvo",
-        "observado",
-        "previsto",
-        "erro",
-        "n_treino",
-        "parametros",
-    }
     registrar_verificacao(
-        colunas_prev_esperadas.issubset(set(df_prev.columns)),
-        "Etapa 3: esquema de colunas de e3_previsoes.csv conforme Seção 6.5",
+        bool((df["protocolo"] == "P3").all()
+             and df["janela"].isin(JANELAS_E3).all()
+             and df["h"].isin(HORIZONTES_E3).all()
+             and df["modelo"].isin(MODELOS_E3).all()),
+        "Etapa 3: protocolo P3, janelas, horizontes e modelos válidos (Seções 6.4 e 6.5)",
+        falhas,
+    )
+    numeros = df[["observado", "previsto", "erro"]].to_numpy(dtype=float)
+    finitos = bool(np.isfinite(numeros).all())
+    registrar_verificacao(finitos, "Etapa 3: observado, previsto e erro finitos", falhas)
+    if finitos:
+        dif = float(np.abs(df["erro"] - (df["observado"] - df["previsto"])).max())
+        registrar_verificacao(dif <= 1e-12, f"Etapa 3: erro = observado − previsto (max|dif| = {dif:.1e})", falhas)
+
+    alvos_esperados = [f"{d:%Y-%m}" for d in pd.date_range("2014-01-01", "2025-12-01", freq="MS")]
+    problemas_n, problemas_idx = [], []
+    for (janela, h), bloco in df.groupby(["janela", "h"], sort=False):
+        referencia = None
+        for modelo, g in bloco.groupby("modelo", sort=False):
+            chave = f"{janela}/h={h}/{modelo}"
+            origem = pd.to_datetime(g["origem_m_t"], format="%Y-%m")
+            alvo = pd.to_datetime(g["alvo"], format="%Y-%m")
+            passo = (alvo.dt.year - origem.dt.year) * 12 + alvo.dt.month - origem.dt.month
+            if list(g["alvo"]) != alvos_esperados or not bool((passo == h).all()):
+                problemas_n.append(chave)
+            atual = (list(g["origem_m_t"]), list(g["alvo"]), g["observado"].to_list())
+            if referencia is None:
+                referencia = atual
+            elif atual != referencia:
+                problemas_idx.append(chave)
+        print(f"[info] Etapa 3: {janela} h = {h}: {bloco['modelo'].nunique()} modelo(s) × {len(bloco) // max(bloco['modelo'].nunique(), 1)} previsões")
+    registrar_verificacao(
+        not problemas_n,
+        "Etapa 3: 144 previsões por (janela, h, modelo), alvos 2014-01 a 2025-12 e alvo = origem + h"
+        + (f" — divergências: {problemas_n}" if problemas_n else ""),
+        falhas,
+    )
+    registrar_verificacao(
+        not problemas_idx,
+        "Etapa 3: origens, alvos e observados idênticos entre modelos em cada (janela, h) (regra 6.3.6)"
+        + (f" — divergências: {problemas_idx}" if problemas_idx else ""),
         falhas,
     )
 

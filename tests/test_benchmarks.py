@@ -290,6 +290,19 @@ def test_executar_rejeita_entradas_invalidas(y: pd.Series) -> None:
         executar_benchmarks_p3(y.drop(index=pd.Timestamp("2010-06-01")))
 
 
+def test_benchmarks_modo_semana10(y: pd.Series) -> None:
+    """modo="semana10" (âncora): 156 alvos 2013-01 a 2025-12, rótulo semana10 e ingenuo igual à coluna Ingênuo de t05."""
+    df = executar_benchmarks_p3(y, (1,), "expansiva", "semana10")
+    assert list(df.columns) == COLUNAS_PREVISOES and (df["protocolo"] == "semana10").all()
+    assert (df.groupby("modelo").size() == 156).all()
+    t05 = pd.read_csv(RAIZ / "results" / "semana10" / "t05_previsoes_fora_da_amostra.csv", index_col=0, parse_dates=True)
+    ing = df[df["modelo"] == "ingenuo"]
+    assert np.array_equal(pd.to_datetime(ing["alvo"], format="%Y-%m"), t05.index)
+    assert np.array_equal(ing["previsto"].to_numpy(), t05["Ingênuo"].to_numpy())
+    with pytest.raises(ValueError):
+        executar_benchmarks_p3(y, (2,), "expansiva", "semana10")
+
+
 @pytest.mark.parametrize("janela", JANELAS)
 def test_executar_rejeita_dados_de_2004(y: pd.Series, janela: str) -> None:
     """Acrescentar 12 meses de 2004 à série oficial faz executar_benchmarks_p3 levantar ValueError (amostra da DEC-013)."""
