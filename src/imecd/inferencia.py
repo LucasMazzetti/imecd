@@ -12,8 +12,16 @@ da DEC-015 e as regras da DEC-018:
   (comparação não aplicável);
 - ``ajustar_holm`` preserva ``NaN`` e corrige só os p-valores válidos da família.
 
-As variantes de sensibilidade (Bartlett h − 1, Newey-West e perda absoluta) da
-Etapa 3 entram em WPs posteriores.
+Variantes da Etapa 3 (DEC-015), todas com a correção HLN para h e, no P3, divisor T:
+
+- principal: perda quadrática, autocovariâncias até h − 1 sem ponderação, com fallback
+  de Bartlett (h − 1 defasagens) se a variância for ≤ 0;
+- ``bartlett`` com h − 1 defasagens e Newey-West com ``defasagens_newey_west(T)``
+  (= 4 para T = 144) defasagens, perda quadrática;
+- perda absoluta (critério do MAE), mesma variância da principal.
+
+``comparar_dm`` reúne as quatro variantes de um par e ``FAMILIAS_DM`` fixa as famílias
+primária e secundária da DEC-015 (modelo A = candidato, modelo B = referência).
 """
 
 from __future__ import annotations
@@ -25,6 +33,24 @@ import pandas as pd
 from scipy import stats
 
 DIVISORES = ("T", "T-k")
+PERDAS = ("quadratica", "absoluta")
+PONDERACOES = ("nenhuma", "bartlett")
+
+# DEC-015 — famílias de comparação por (janela, h): (modelo A, modelo B), A = candidato
+FAMILIAS_DM = {
+    "primaria": (("ridge", "ar_sazonal"), ("rf", "ar_sazonal")),
+    "secundaria": (
+        ("media12", "ingenuo"),
+        ("sazonal", "ingenuo"),
+        ("ar_sazonal", "ingenuo"),
+        ("sarima", "ingenuo"),
+        ("ridge", "ingenuo"),
+        ("rf", "ingenuo"),
+        ("ridge", "sarima"),
+        ("rf", "sarima"),
+        ("ar_sazonal", "sarima"),
+    ),
+}
 
 SITUACAO_OK = "ok"
 SITUACAO_FALLBACK = "fallback_bartlett"
@@ -131,13 +157,43 @@ def diferencial_constante(d: np.ndarray, tolerancia_relativa: float = 1e-15) -> 
     return bool(np.ptp(d) <= tolerancia_relativa * max(1.0, float(np.max(np.abs(d)))))
 
 
-def dm_hln_detalhado(e_a, e_b, h: int = 1, divisor: str = "T") -> ResultadoDM:
-    """Teste DM com correção HLN, perda quadrática, com diagnóstico da variância.
+def diferencial_perda(e_a, e_b, perda: str = "quadratica") -> np.ndarray:
+    """Diferencial de perda d_t = L(e_a) − L(e_b): quadrática (e²) ou absoluta (|e|), após ``validar_pareamento``."""
+    if perda not in PERDAS:
+        raise ValueError(f"Perda desconhecida: {perda!r}; use uma de {PERDAS}.")
+    xa, xb = validar_pareamento(e_a, e_b, "e_a", "e_b")
+    if perda == "quadratica":
+        return xa ** 2 - xb ** 2
+    return np.abs(xa) - np.abs(xb)
 
-    d_t = e_a² − e_b²; estatística < 0 indica menor perda do modelo A. A variância soma
-    as autocovariâncias até h − 1 sem ponderação (DM/HLN original; para h = 1 não há
-    autocovariâncias). Se ela for ≤ 0, usa pesos de Bartlett com h − 1 defasagens
-    (DEC-015). O p-valor é bilateral, pela t de Student com T − 1 graus de liberdade.
+
+def defasagens_newey_west(T: int) -> int:
+    """Número de defasagens de Newey-West da DEC-015: floor(4 · (T/100)^(2/9)); vale 4 para T = 144 e T = 156."""
+    if T < 1:
+        raise ValueError("T deve ser >= 1.")
+    return int(np.floor(4 * (T / 100) ** (2 / 9)))
+
+
+def dm_hln_detalhado(
+    e_a,
+    e_b,
+    h: int = 1,
+    divisor: str = "T",
+    perda: str = "quadratica",
+    ponderacao: str = "nenhuma",
+    defasagens: int | None = None,
+) -> ResultadoDM:
+    """Teste DM com correção HLN, com diagnóstico da variância.
+
+    d_t = L(e_a) − L(e_b) (``perda`` quadrática, padrão, ou absoluta); estatística < 0
+    indica menor perda do modelo A. Com ``ponderacao="nenhuma"`` (padrão, DM principal)
+    a variância soma as autocovariâncias até h − 1 sem ponderação (DM/HLN original; para
+    h = 1 não há autocovariâncias); se ela for ≤ 0, usa pesos de Bartlett com h − 1
+    defasagens (DEC-015). Com ``ponderacao="bartlett"`` usa diretamente os pesos de
+    Bartlett com ``defasagens`` (padrão h − 1) defasagens, sem fallback. Em todos os
+    casos aplica-se a correção HLN para h e o p-valor é bilateral, pela t de Student com
+    T − 1 graus de liberdade. Com ``divisor="T-k"`` e h = 1 reproduz as colunas HAC e de
+    perda absoluta de ``t10`` da Semana 10.
 
     Regras da DEC-018: ``divisor="T"`` (padrão do P3) ou ``"T-k"`` (Semana 10). Ordem
     das checagens, antes de qualquer centralização ``d − d̄``:
@@ -155,8 +211,12 @@ def dm_hln_detalhado(e_a, e_b, h: int = 1, divisor: str = "T") -> ResultadoDM:
         raise ValueError("O horizonte h deve ser >= 1.")
     if divisor not in DIVISORES:
         raise ValueError(f"Divisor desconhecido: {divisor!r}; use um de {DIVISORES}.")
-    xa, xb = validar_pareamento(e_a, e_b, "e_a", "e_b")
-    d = xa ** 2 - xb ** 2
+    if ponderacao not in PONDERACOES:
+        raise ValueError(f"Ponderação desconhecida: {ponderacao!r}; use uma de {PONDERACOES}.")
+    L = h - 1 if defasagens is None else int(defasagens)
+    if L < 0:
+        raise ValueError("O número de defasagens deve ser >= 0.")
+    d = diferencial_perda(e_a, e_b, perda)
     T = len(d)
     if T <= h:
         raise ValueError(f"Amostra com T = {T} insuficiente para h = {h}.")
@@ -167,13 +227,18 @@ def dm_hln_detalhado(e_a, e_b, h: int = 1, divisor: str = "T") -> ResultadoDM:
 
     dbar = d.mean()
     u = d - dbar
-    var = _variancia_sem_ponderacao(u, h - 1, divisor)
     fallback = False
-    if var <= 0:
-        var = variancia_bartlett(u, h - 1, divisor)
-        fallback = True
+    if ponderacao == "bartlett":
+        var = variancia_bartlett(u, L, divisor)
         if divisor == "T":
             assert var >= 0, "Variância de Bartlett com divisor T negativa"
+    else:
+        var = _variancia_sem_ponderacao(u, L, divisor)
+        if var <= 0:
+            var = variancia_bartlett(u, L, divisor)
+            fallback = True
+            if divisor == "T":
+                assert var >= 0, "Variância de Bartlett com divisor T negativa"
     if not np.isfinite(var) or var <= 0:
         return ResultadoDM(np.nan, np.nan, fallback, SITUACAO_VARIANCIA_NULA)
 
@@ -193,6 +258,53 @@ def dm_hln(e_a, e_b, h: int = 1, divisor: str = "T") -> tuple[float, float]:
     """
     r = dm_hln_detalhado(e_a, e_b, h, divisor)
     return r.estatistica, r.p_valor
+
+
+class ComparacaoDM(NamedTuple):
+    """As quatro variantes do DM de um par (DEC-015), com a diferença média de perda quadrática."""
+
+    delta_perda: float
+    dm_hln: float
+    p_principal: float
+    p_bartlett_hm1: float
+    p_nw4: float
+    p_perda_absoluta: float
+    variancia_fallback: bool
+    variancia_fallback_absoluta: bool
+    situacao: str
+
+
+def comparar_dm(e_a, e_b, h: int, divisor: str = "T") -> ComparacaoDM:
+    """Calcula as variantes do DM-HLN de A contra B (DEC-015 e DEC-018) para um par pareado.
+
+    - ``delta_perda`` = média de e_A² − e_B² (Semana 10, ``t07``: "Δ perda média (A−B)";
+      negativo = A com menor perda quadrática);
+    - ``dm_hln`` e ``p_principal``: perda quadrática, sem ponderação até h − 1, com
+      fallback de Bartlett (``variancia_fallback``);
+    - ``p_bartlett_hm1``: Bartlett com h − 1 defasagens;
+    - ``p_nw4``: Bartlett/Newey-West com ``defasagens_newey_west(T)`` defasagens;
+    - ``p_perda_absoluta``: perda |e|, mesma variância da principal (fallback em
+      ``variancia_fallback_absoluta``).
+
+    Pares degenerados (DEC-018) dão ``NaN`` nas estatísticas e p-valores;
+    ``situacao`` é a do teste principal.
+    """
+    xa, xb = validar_pareamento(e_a, e_b, "e_a", "e_b")
+    principal = dm_hln_detalhado(xa, xb, h, divisor)
+    bartlett = dm_hln_detalhado(xa, xb, h, divisor, ponderacao="bartlett", defasagens=h - 1)
+    nw = dm_hln_detalhado(xa, xb, h, divisor, ponderacao="bartlett", defasagens=defasagens_newey_west(len(xa)))
+    absoluta = dm_hln_detalhado(xa, xb, h, divisor, perda="absoluta")
+    return ComparacaoDM(
+        float((xa ** 2 - xb ** 2).mean()),
+        principal.estatistica,
+        principal.p_valor,
+        bartlett.p_valor,
+        nw.p_valor,
+        absoluta.p_valor,
+        principal.variancia_fallback,
+        absoluta.variancia_fallback,
+        principal.situacao,
+    )
 
 
 def ajustar_holm(p_valores: pd.Series) -> pd.Series:
