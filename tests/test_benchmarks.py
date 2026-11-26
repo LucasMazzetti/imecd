@@ -288,3 +288,16 @@ def test_executar_rejeita_entradas_invalidas(y: pd.Series) -> None:
         executar_benchmarks_p3(y, horizontes=(4,))
     with pytest.raises(ValueError):
         executar_benchmarks_p3(y.drop(index=pd.Timestamp("2010-06-01")))
+
+
+@pytest.mark.parametrize("janela", JANELAS)
+def test_executar_rejeita_dados_de_2004(y: pd.Series, janela: str) -> None:
+    """Acrescentar 12 meses de 2004 à série oficial faz executar_benchmarks_p3 levantar ValueError (amostra da DEC-013)."""
+    idx_2004 = pd.date_range("2004-01-01", "2004-12-01", freq="MS")
+    com_2004 = pd.concat([pd.Series(y.iloc[:12].to_numpy(), index=idx_2004, name=y.name), y])
+    with pytest.raises(ValueError, match="2005-01"):
+        executar_benchmarks_p3(com_2004, janela=janela)
+    # as funções de origem única seguem aceitando a série (flexíveis para testes unitários)
+    info = recortar_serie_origem(com_2004, pd.Timestamp("2016-05-01"), janela)
+    for modelo in MODELOS:
+        assert np.isfinite(prever_benchmark_origem(info, modelo, 1))

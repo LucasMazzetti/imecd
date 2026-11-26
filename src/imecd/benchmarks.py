@@ -23,31 +23,18 @@ import pandas as pd
 
 from imecd.atributos import validar_calendario_mensal
 from imecd.protocolo import (
+    COLUNAS_PREVISOES,
     HORIZONTES_P3,
     _validar_janela,
     gerar_origens_alvos,
     meses,
     recortar_serie_origem,
+    validar_amostra_oficial,
 )
 
 JANELA_MEDIA = 12
 DEFASAGEM_SAZONAL = 12
 H_MAX_SAZONAL = 12
-
-COLUNAS_PREVISOES = [
-    "protocolo",
-    "janela",
-    "h",
-    "modelo",
-    "origem_m_t",
-    "alvo",
-    "observado",
-    "previsto",
-    "erro",
-    "n_treino",
-    "parametros",
-]
-
 
 def _validar_h(h: int, h_max: int | None = None) -> int:
     """Exige h inteiro ≥ 1 (e ≤ ``h_max``, se dado) e o devolve como ``int``; levanta ``ValueError``."""
@@ -169,11 +156,13 @@ def executar_benchmarks_p3(
     ("AAAA-MM"), ``observado``, ``previsto``, ``erro`` (observado − previsto),
     ``n_treino`` (observações da série recortada na origem) e ``parametros`` (JSON curto).
 
-    Assert (Seção 6.3, regra 6): todos os modelos de um mesmo h usam as mesmas origens e
-    alvos. Não grava arquivos.
+    A série de entrada deve ser exatamente a amostra oficial da DEC-013 (2005-01 a
+    2025-12, ``validar_amostra_oficial``); séries com dados de 2004, por exemplo, são
+    rejeitadas com ``ValueError``. Assert (Seção 6.3, regra 6): todos os modelos de um
+    mesmo h usam as mesmas origens e alvos. Não grava arquivos.
     """
     _validar_janela(janela)
-    validar_calendario_mensal(serie.index)
+    validar_amostra_oficial(serie, modo="P3")
     registros = []
     for h in horizontes:
         tabela = gerar_origens_alvos(modo="P3", h=h)

@@ -27,6 +27,7 @@ JANELAS = ("expansiva", "deslizante96")
 HORIZONTES_P3 = (1, 2, 3, 6, 12)
 
 W_DESLIZANTE = 96
+INICIO_AMOSTRA = pd.Timestamp("2005-01-01")  # DEC-013: amostra de dados 2005-01 a 2025-12
 PRIMEIRA_LINHA_ML = pd.Timestamp("2005-12-01")
 FIM_AMOSTRA = pd.Timestamp("2025-12-01")
 PRIMEIRO_ALVO = {"semana10": pd.Timestamp("2013-01-01"), "P3": pd.Timestamp("2014-01-01")}
@@ -36,6 +37,21 @@ N_DOBRAS_SEMANA10 = 5
 N_DOBRAS_P3 = 3
 TAMANHO_VALIDACAO_P3 = 12
 MIN_SUBTREINO_P3 = 24
+
+# Esquema longo de previsões da Seção 6.5 (results/predictions/e3_previsoes.csv)
+COLUNAS_PREVISOES = [
+    "protocolo",
+    "janela",
+    "h",
+    "modelo",
+    "origem_m_t",
+    "alvo",
+    "observado",
+    "previsto",
+    "erro",
+    "n_treino",
+    "parametros",
+]
 
 
 def meses(n: int) -> pd.DateOffset:
@@ -57,6 +73,37 @@ def _validar_janela(janela: str) -> None:
     """Confere se a janela é ``"expansiva"`` ou ``"deslizante96"``."""
     if janela not in JANELAS:
         raise ValueError(f"Janela desconhecida: {janela!r}; use uma de {JANELAS}.")
+
+
+def validar_amostra_oficial(serie: pd.Series, modo: str = "P3") -> None:
+    """Confere se a série de entrada de um orquestrador oficial é exatamente a amostra da DEC-013.
+
+    Exige modo conhecido (``"P3"`` ou ``"semana10"``), ``pd.Series`` com calendário
+    mensal contíguo, primeiro mês exatamente ``2005-01`` (rejeita dados anteriores, como
+    2004) e último mês exatamente ``2025-12`` (rejeita dados posteriores ao fim da
+    amostra). Levanta ``ValueError``; assim o rótulo ``"P3"`` (ou ``"semana10"``) nunca é
+    emitido sobre uma amostra fora da DEC-013. As funções de origem única não chamam
+    esta validação, para continuarem aceitando séries sintéticas nos testes unitários.
+    """
+    if modo not in MODOS:
+        raise ValueError(f"Modo desconhecido: {modo!r}; use um de {MODOS}.")
+    if not isinstance(serie, pd.Series):
+        raise ValueError("A série de entrada deve ser uma pd.Series mensal.")
+    if len(serie) == 0:
+        raise ValueError("Série de entrada vazia.")
+    validar_calendario_mensal(serie.index)
+    inicio, fim = pd.Timestamp(serie.index[0]), pd.Timestamp(serie.index[-1])
+    if inicio != INICIO_AMOSTRA:
+        raise ValueError(
+            f"A amostra oficial (DEC-013) começa em {INICIO_AMOSTRA:%Y-%m}; a série começa em "
+            f"{inicio:%Y-%m}. Dados anteriores a {INICIO_AMOSTRA:%Y-%m} não são admitidos no "
+            f"modo {modo!r}."
+        )
+    if fim != FIM_AMOSTRA:
+        raise ValueError(
+            f"A amostra oficial (DEC-013) termina em {FIM_AMOSTRA:%Y-%m}; a série termina em "
+            f"{fim:%Y-%m}."
+        )
 
 
 def validar_horizonte_vinculado(df: pd.DataFrame, h: int, nome: str = "Matriz") -> None:
