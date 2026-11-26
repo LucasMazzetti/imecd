@@ -45,13 +45,13 @@ py -3.15 -m venv .venv
 
 | Pacote | Versão Instalada (`.venv`) | Especificação em `requirements.txt` |
 | :--- | :--- | :--- |
-| Python | `3.15.0` | `>=3.11` (3.13 / 3.15) |
-| `pandas` | `3.1.1` | `pandas>=3.0` |
-| `numpy` | `2.5.5` | `numpy>=2.5` |
-| `scipy` | `1.18.1` | `scipy>=1.18` |
-| `statsmodels` | `0.15.0` | `statsmodels>=0.15` |
-| `scikit-learn` | `1.9.1` | `scikit-learn>=1.9` |
-| `matplotlib` | `3.11.2` | `matplotlib>=3.11` |
+| Python | `3.15.0` | `requires-python >=3.11` (ver Seção 4) |
+| `pandas` | `3.1.1` | `pandas>=3.0; python_version >= "3.15"` |
+| `numpy` | `2.5.5` | `numpy>=2.5; python_version >= "3.15"` |
+| `scipy` | `1.18.1` | `scipy>=1.18; python_version >= "3.15"` |
+| `statsmodels` | `0.15.0` | `statsmodels>=0.15; python_version >= "3.15"` |
+| `scikit-learn` | `1.9.1` | `scikit-learn>=1.9; python_version >= "3.15"` |
+| `matplotlib` | `3.11.2` | `matplotlib>=3.11; python_version >= "3.15"` |
 | `notebook` | `7.6.5` | `notebook` |
 | `pytest` | `9.2.0` | `pytest` |
 
@@ -176,3 +176,20 @@ webencodings              0.6.1
 websocket-client          1.9.2
 wrapt                     2.6.0.dev1
 ```
+
+## 4. Compatibilidade declarada com Python >= 3.11 (correção do WP-02 — 25/11/2026)
+
+`pyproject.toml` (`requires-python = ">=3.11"`) e `requirements.txt` usam marcadores de ambiente PEP 508 para separar os pisos de dependência por versão do Python. Os pisos de Python 3.15 permanecem os da Seção 3; nenhum pacote do `.venv` foi reinstalado nem rebaixado.
+
+| Pacote | Python 3.11–3.14 (`python_version < "3.15"`) | Python 3.15 (`python_version >= "3.15"`) |
+| :--- | :--- | :--- |
+| `pandas` | `>=2.2` | `>=3.0` |
+| `numpy` | `>=1.26` | `>=2.5` |
+| `scipy` | `>=1.13` | `>=1.18` |
+| `statsmodels` | `>=0.14` | `>=0.15` |
+| `scikit-learn` | `>=1.5` | `>=1.9` |
+| `matplotlib` | `>=3.8` | `>=3.11` |
+
+- O código de `src/imecd/` e `tests/` usa apenas sintaxe compatível com Python >= 3.11 (`from __future__ import annotations`, `X | None`, `tomllib` da biblioteca padrão).
+- Verificado em Python 3.15.0 (Windows): os marcadores são válidos (`packaging.requirements`) e as versões instaladas no `.venv` satisfazem os requisitos aplicáveis (teste `tests/test_modulos_wp02.py::test_dependencias_marcadores_pep508`).
+- **Execução em Python 3.11 e 3.13: NÃO VERIFICADO localmente** (a máquina do autor possui apenas Python 3.15.0). Os pisos de 3.11–3.14 não foram instalados nem testados; os resultados numéricos de referência valem apenas para o ambiente da Seção 3.
