@@ -17,7 +17,7 @@ comparam cinquenta métodos com 501 séries. Aqui eu faço o experimento oposto.
 modelos recebem só a história do IPCA. Assim, consigo medir quanto a flexibilidade do
 machine learning acrescenta quando não há informação adicional.
 
-## [1:00–3:00] Dados e protocolo (slide 3 e painel, aba "Método e origens")
+## [1:00–3:00] Dados e protocolo (slide 3 e painel, seção "Como uma previsão é feita")
 
 Os dados são o IPCA mensal do IBGE, tabela 1737 do SIDRA, de janeiro de 2005 a dezembro de
 2025, numa extração congelada cuja integridade é conferida por hash a cada execução. O
@@ -31,7 +31,7 @@ modelo. Comparo sete modelos: três referências simples, o AR-sazonal da Etapa 
 por máxima verossimilhança exata, a Ridge e o Random Forest. E uso duas janelas: a
 expansiva, com todo o histórico, e a deslizante, com os últimos 96 meses.
 
-## [3:00–7:00] Resultados (slides 4 a 6 e painel, abas "Placar", "Previsões" e "Robustez")
+## [3:00–7:00] Resultados (slides 4 a 6 e painel, seções "Placar", "Previsões" e "As diferenças são significativas?")
 
 Começo pela regra de decisão, fixada antes dos resultados. Um modelo de machine learning só
 supera o AR-sazonal se tiver razão de RMSE menor que 1 e, ao mesmo tempo, p-valor de

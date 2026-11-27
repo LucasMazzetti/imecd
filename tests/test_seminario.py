@@ -147,6 +147,46 @@ def test_capturar_painel_gera_pdf(gs, tmp_path: Path) -> None:
     assert pdf.exists() and pdf.read_bytes().startswith(b"%PDF") and (tmp_path / "painel_placar.png").exists()
 
 
+def test_atalhos_do_gerador_existem_no_painel(gs) -> None:
+    """Todo atalho usado pelo gerador (``ABAS_RESERVA``) é o id de uma seção de ``docs/index.html``."""
+    secoes = gs.secoes_do_painel(RAIZ)
+    assert len(secoes) >= len(gs.ABAS_RESERVA)
+    for aba in gs.ABAS_RESERVA:
+        assert aba in secoes, aba
+    assert len(set(gs.ABAS_RESERVA)) == len(gs.ABAS_RESERVA)
+    gs.validar_abas(gs.ABAS_RESERVA, RAIZ)
+
+
+def test_atalho_inexistente_interrompe_o_gerador(gs, tmp_path: Path) -> None:
+    """Atalho que não existe no painel gera erro claro, antes de abrir o navegador (o caminho do navegador é fictício)."""
+    with pytest.raises(ValueError, match="inexistente.*sintese"):
+        gs.validar_abas(("resposta", "sintese"), RAIZ)
+    with pytest.raises(ValueError, match="inexistente"):
+        gs.capturar_painel(RAIZ, tmp_path / "x.pdf", tmp_path / "navegador_inexistente.exe", abas=("robustez",))
+    assert not (tmp_path / "x.pdf").exists()
+
+
+def test_secao_exibida_le_a_secao_ativa(gs) -> None:
+    """``secao_exibida`` devolve só as seções com a classe ``ativa`` no DOM renderizado."""
+    dom = ('<section id="resposta" class="secao" aria-labelledby="t-resposta"></section>'
+           '<section id="placar" class="secao ativa" aria-labelledby="t-placar"></section>')
+    assert gs.secao_exibida(dom) == ["placar"]
+    assert gs.secao_exibida('<section id="resposta" class="secao"></section>') == []
+
+
+def test_textos_do_seminario_citam_secoes_reais_do_painel(gs, numeros) -> None:
+    """Os nomes de seção do painel citados no roteiro e no slide 3 são títulos reais de ``docs/index.html``."""
+    titulos = set(gs.secoes_do_painel(RAIZ).values())
+    roteiro = (SEM / "roteiro_falado.md").read_text(encoding="utf-8")
+    citados = []
+    for cab in re.findall(r"^## \[.+?\] .*painel, (?:seção|seções) (.+)\)$", roteiro, flags=re.MULTILINE):
+        citados += re.findall(r'"([^"]+)"', cab)
+    citados += re.findall(r"Painel: seção “([^”]+)”", gs.montar_slides_html(numeros))
+    assert len(citados) >= 5
+    for nome in citados:
+        assert nome in titulos, nome
+
+
 def test_sem_caminhos_pessoais(gs, numeros) -> None:
     """Textos, script e slides do seminário não contêm caminhos absolutos pessoais."""
     trechos = [r"[A-Za-z]:\\" + "Users", "/" + "home/", "PIC" + "HAU"]

@@ -9,8 +9,9 @@ Saídas em ``article/seminario/build/`` (pasta ignorada pelo git):
 - ``slides.html`` e ``slides.pdf``: 9 slides 16:9 na ordem da Seção 11.1 e 1 slide de reserva,
   com os números lidos dos CSVs de ``results/`` (nenhum número digitado à mão) e as figuras
   de ``results/figures/``;
-- ``painel_reserva.pdf``: capturas das abas-chave do Caderno do IPCA v2 (``docs/index.html``),
-  o "plano B" do seminário (Seção 10.3).
+- ``painel_reserva.pdf``: capturas das seções-chave do Caderno do IPCA v3 (``docs/index.html``),
+  o "plano B" do seminário (Seção 10.3). Os atalhos (``ABAS_RESERVA``) são conferidos contra os
+  ids das seções do painel; atalho inexistente interrompe a geração com erro.
 
 Também imprime a duração estimada de cada bloco de ``article/seminario/roteiro_falado.md``
 (premissa ajustável de ``PALAVRAS_POR_MINUTO``) e a situação do critério de aceite do WP-16,
@@ -43,7 +44,7 @@ ARQ_ENSAIOS = PASTA / "ensaios.md"
 PALAVRAS_POR_MINUTO = 130  # premissa para a estimativa; o que vale é o ensaio cronometrado
 LIMITE_SEGUNDOS = 600
 ENSAIOS_EXIGIDOS = 2
-ABAS_RESERVA = ("sintese", "metodo", "placar", "previsoes", "robustez", "fontes")
+ABAS_RESERVA = ("resposta", "previsoes", "placar", "significancia", "diagnosticos", "reprodutibilidade")
 FONTE = "Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737)."
 
 
@@ -124,7 +125,7 @@ def montar_slides_html(n: dict, prefixo_figuras: str = "../../../results/figures
                     "Mesmos 144 alvos (2014-01 a 2025-12) para todos os horizontes",
                     "Regra anti-vazamento: m(s) + h ≤ m(t); validação interna com gap = h − 1",
                     "7 modelos: Ingênuo, Média de 12 meses, Sazonal, AR-sazonal, SARIMA (MV exata), Ridge, Random Forest",
-                    "Janelas expansiva e deslizante (96 meses)"]) + "<p class='demo'>Painel: aba “Método e origens”</p>"),
+                    "Janelas expansiva e deslizante (96 meses)"]) + "<p class='demo'>Painel: seção “Como uma previsão é feita”</p>"),
         _slide("Razão RMSE / AR-sazonal por horizonte", fig("fig3_rmse_relativo_horizonte.png", "Figura 3")),
         _slide("DEC-016: critério fixado antes dos resultados",
                "<p>ML supera o AR-sazonal em h <strong>somente se</strong> razão RMSE &lt; 1 <strong>e</strong> "
@@ -225,19 +226,57 @@ def conferir_ensaios(registros: list[dict[str, str]]) -> tuple[bool, str]:
                     f"exigidos {ENSAIOS_EXIGIDOS} → critério {'ATENDIDO' if atende else 'NÃO atendido'}")
 
 
+def secoes_do_painel(raiz: Path = RAIZ) -> dict[str, str]:
+    """Seções do painel lidas de ``docs/index.html``: ``{id da seção: título do h2}``, na ordem da página."""
+    texto = (raiz / "docs" / "index.html").read_text(encoding="utf-8")
+    secoes = {}
+    for m in re.finditer(r'<section id="([^"]+)" class="secao"', texto):
+        titulo = re.search(rf'<h2 id="t-{re.escape(m.group(1))}">(.*?)</h2>', texto)
+        secoes[m.group(1)] = html.unescape(titulo.group(1)) if titulo else ""
+    return secoes
+
+
+def validar_abas(abas, raiz: Path = RAIZ) -> None:
+    """Falha (``ValueError``) se algum atalho pedido não for o id de uma seção de ``docs/index.html``.
+
+    O painel abre a seção "Resposta" quando o atalho não existe; sem esta conferência, o PDF de
+    reserva sairia com páginas repetidas sem nenhum aviso.
+    """
+    secoes = secoes_do_painel(raiz)
+    faltando = [a for a in abas if a not in secoes]
+    if faltando:
+        raise ValueError(f"Atalho(s) inexistente(s) no painel: {', '.join(faltando)}. "
+                         f"Seções disponíveis em docs/index.html: {', '.join(secoes)}.")
+
+
+def secao_exibida(dom: str) -> list[str]:
+    """Ids das seções marcadas como ativas (classe ``ativa``) no DOM renderizado do painel."""
+    return re.findall(r'<section id="([^"]+)" class="secao[^"]*\bativa\b', dom)
+
+
 def capturar_painel(raiz: Path, destino_pdf: Path, navegador: Path, abas=ABAS_RESERVA) -> Path:
-    """Captura as abas do painel (``docs/index.html#aba``) com o navegador sem interface e junta as imagens num PDF."""
+    """Captura as seções do painel (``docs/index.html#id``) com o navegador sem interface e junta as imagens num PDF.
+
+    Antes de capturar, confere que cada atalho existe (``validar_abas``) e, no DOM renderizado,
+    que a seção exibida é exatamente a pedida; se não for, interrompe com ``RuntimeError``.
+    """
     from PIL import Image
 
+    validar_abas(abas, raiz)
     pasta = destino_pdf.parent
     pasta.mkdir(parents=True, exist_ok=True)
     url = (raiz / "docs" / "index.html").resolve().as_uri()
+    base = [str(navegador), "--headless=new", "--disable-gpu", "--allow-file-access-from-files", "--virtual-time-budget=5000"]
     imagens = []
     for aba in abas:
+        dom = subprocess.run(base + ["--dump-dom", f"{url}#{aba}"], check=True, capture_output=True, timeout=180,
+                             encoding="utf-8", errors="replace").stdout
+        ativas = secao_exibida(dom)
+        if ativas != [aba]:
+            raise RuntimeError(f"O painel exibiu {ativas or 'nenhuma seção'} em vez de '{aba}' ao abrir {url}#{aba}.")
         png = pasta / f"painel_{aba}.png"
         png.unlink(missing_ok=True)
-        subprocess.run([str(navegador), "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
-                        "--virtual-time-budget=5000", "--window-size=1280,1600", f"--screenshot={png}", f"{url}#{aba}"],
+        subprocess.run(base + ["--window-size=1280,1600", f"--screenshot={png}", f"{url}#{aba}"],
                        check=True, capture_output=True, timeout=180)
         if not png.exists():
             raise RuntimeError(f"Captura da aba {aba} não foi gerada.")
