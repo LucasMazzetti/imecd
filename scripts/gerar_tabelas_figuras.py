@@ -1,4 +1,4 @@
-"""Gera as tabelas da Etapa 3 a partir das previsões gravadas (WP-08); as figuras ficam para o WP-10.
+"""Gera as tabelas (WP-08 e WP-09) e as figuras (WP-10) da Etapa 3 a partir das previsões gravadas.
 
 Uso, a partir da raiz do repositório (PowerShell):
 
@@ -26,8 +26,12 @@ Diagnósticos do WP-09 (``gerar_diagnosticos``; também lê ``data/raw/``): grav
 ``e3_t03_vies_regime.csv``, ``e3_t04_coef_ridge.csv``, ``e3_t05_importancia_rf.csv``
 (permutação no treino da origem, nunca no teste), ``e3_t06_extrapolacao_rf.csv`` e a
 sensibilidade opcional ``e3_t07_ar_vs_ml_amostra84.csv``. Leva cerca de 12 min, quase
-todo no RF; ``--sem-diagnosticos`` gera só as tabelas do WP-08. ``--apenas-tabelas`` é
-o comportamento atual; o gancho ``gerar_figuras`` será preenchido no WP-10.
+todo no RF; ``--sem-diagnosticos`` gera só as tabelas do WP-08.
+
+Figuras do WP-10 (``gerar_figuras``): as 6 figuras do artigo em ``results/figures/``
+(PNG de 200 dpi, 11,5 cm; ver ``imecd.figuras``), lidas das tabelas já gravadas.
+``--apenas-tabelas`` não gera figuras; ``--apenas-figuras`` gera só as figuras, sem
+recalcular nenhuma tabela.
 """
 
 from __future__ import annotations
@@ -62,6 +66,7 @@ from imecd.avaliacao import (  # noqa: E402
     veredito_dec016,
 )
 from imecd.dados import carregar_ipca  # noqa: E402
+from imecd.figuras import gerar_figuras as _gerar_figuras_pacote  # noqa: E402
 from imecd.ml import N_ARVORES_RF  # noqa: E402
 from imecd.protocolo import COLUNAS_PREVISOES  # noqa: E402
 
@@ -173,22 +178,35 @@ def resumir_diagnosticos(tabelas: dict[str, pd.DataFrame], informar=print) -> No
         )
 
 
-def gerar_figuras(raiz: Path = RAIZ, informar=print) -> None:
-    """Gancho para as figuras do artigo (WP-10): ainda não implementado."""
-    informar("[info] figuras: pertencem ao WP-10 (ainda não implementadas)")
+def gerar_figuras(raiz: Path = RAIZ, informar=print, pasta_saida: Path | None = None) -> dict[str, Path]:
+    """Grava as 6 figuras do artigo (WP-10) em ``results/figures/`` a partir das tabelas e previsões já gravadas.
+
+    Usa ``imecd.figuras.gerar_figuras`` (PNG de 200 dpi, 11,5 cm de largura). Não
+    recalcula tabelas nem diagnósticos: exige ``e3_previsoes.csv``, ``e3_t01``, ``e3_t02``
+    e ``e3_t06`` já existentes. Devolve ``{"fig1": caminho, …}``.
+    """
+    caminhos = _gerar_figuras_pacote(raiz, pasta_saida)
+    for caminho in caminhos.values():
+        rel = caminho.relative_to(raiz).as_posix() if caminho.is_relative_to(raiz) else caminho.name
+        informar(f"[gravado] {rel}")
+    return caminhos
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Ponto de entrada: gera as tabelas (e, no WP-10, as figuras); devolve 0 em caso de sucesso."""
-    p = argparse.ArgumentParser(description="Tabelas (WP-08) e figuras (WP-10) da Etapa 3 a partir das previsões.")
-    p.add_argument("--apenas-tabelas", action="store_true", help="gera só as tabelas (comportamento atual)")
+    """Ponto de entrada: gera tabelas, diagnósticos e figuras conforme as opções; devolve 0 em caso de sucesso."""
+    p = argparse.ArgumentParser(description="Tabelas (WP-08), diagnósticos (WP-09) e figuras (WP-10) da Etapa 3.")
+    grupo = p.add_mutually_exclusive_group()
+    grupo.add_argument("--apenas-tabelas", action="store_true", help="gera só as tabelas (WP-08 e WP-09), sem figuras")
+    grupo.add_argument("--apenas-figuras", action="store_true",
+                       help="gera só as 6 figuras, a partir das tabelas já gravadas (segundos)")
     p.add_argument("--sem-diagnosticos", action="store_true",
-                   help="gera só as tabelas do WP-08 (e3_t01, e3_t02 e âncora), sem as do WP-09")
+                   help="não recalcula as tabelas do WP-09 (e3_t03 a e3_t07)")
     args = p.parse_args(argv)
-    tabelas = gerar_tabelas(RAIZ)
-    resumir(tabelas)
-    if not args.sem_diagnosticos:
-        resumir_diagnosticos(gerar_diagnosticos(RAIZ))
+    if not args.apenas_figuras:
+        tabelas = gerar_tabelas(RAIZ)
+        resumir(tabelas)
+        if not args.sem_diagnosticos:
+            resumir_diagnosticos(gerar_diagnosticos(RAIZ))
     if not args.apenas_tabelas:
         gerar_figuras(RAIZ)
     return 0
