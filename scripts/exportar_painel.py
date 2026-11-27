@@ -1,24 +1,32 @@
-"""Exporta os dados do Caderno do IPCA v2 (WP-13) para `docs/dados.js` e copia as figuras para `docs/figuras/`.
+"""Exporta os dados do Caderno do IPCA v3 para `docs/dados.js` e copia as figuras para `docs/figuras/`.
 
 Uso, a partir da raiz do repositório (PowerShell):
 
     .\\.venv\\Scripts\\python.exe scripts\\exportar_painel.py
 
-Fonte única de verdade (Seção 10.3 do plano): lê **somente** os arquivos de ``FONTES``
-(``results/`` da Etapa 3 e ``data/raw/`` congelado, com SHA-256 conferido). Não lê nada do
-V6 e não recalcula modelos nem métricas: o painel só reexibe os números dos CSVs. O
-veredito da DEC-016 é aplicado aqui por ``imecd.avaliacao.veredito_dec016`` e gravado como
-texto; o JavaScript apenas o mostra.
+Fonte única de verdade: todo número que o painel mostra sai deste arquivo, lido de
 
-Antes de gravar, ``conferir_dados`` faz o teste do exportador pedido no plano: SHA-256 da
-base, N = 252 na série, N = 144 por (janela, h, modelo), cada observado igual ao bruto e
-métricas reexibidas iguais aos CSVs.
+- ``FONTES``: resultados da Etapa 3 em ``results/`` (previsões, métricas, DM, diagnósticos e
+  âncora) e a base congelada em ``data/raw/`` (SHA-256 conferido);
+- ``FONTES_CONTEXTO`` (somente leitura): tabelas congeladas da Semana 10 usadas só na série
+  do IPCA e na seção da âncora/histórico, o texto literal da DEC-016 no plano, a lista de
+  DECs do diário, os 3 comandos do README, o registro de uso de IA e as referências de
+  método verificadas de ``article/literatura_comparada.md``;
+- constantes de ``src/imecd`` (grades, número de árvores, janela de 96 meses, validação
+  interna), para a tabela "Como cada modelo aprende".
+
+Não lê nada do V6 e não reestima modelos: o JavaScript apenas reexibe os números. O veredito
+da DEC-016 é aplicado aqui por ``imecd.avaliacao.veredito_dec016`` e gravado como texto.
+Antes de gravar, ``conferir_dados`` faz o teste do exportador (Seção 10.3 do plano): SHA-256
+da base, N = 252 na série, N = 144 por (janela, h, modelo), observado igual ao bruto e tabelas
+reexibidas iguais aos CSVs.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -30,13 +38,18 @@ if str(RAIZ / "src") not in sys.path:
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from imecd.avaliacao import MODELOS_P3, veredito_dec016  # noqa: E402
+from imecd import econometria as econ_const  # noqa: E402  (só constantes)
+from imecd import ml as ml_const  # noqa: E402  (só constantes)
+from imecd import protocolo as prot_const  # noqa: E402  (só constantes)
+from imecd.avaliacao import MODELOS_P3, NIVEL_DEC016, RECORTES_P3, veredito_dec016  # noqa: E402
 from imecd.dados import carregar_ipca  # noqa: E402
 from imecd.figuras import ARQUIVOS_FIGURAS, CORES_MODELOS, COR_OBSERVADO, NOMES_ARTIGO  # noqa: E402
+from imecd.inferencia import FAMILIAS_DM  # noqa: E402
 
 PRED = Path("results") / "predictions"
 TAB = Path("results") / "tables"
 FIG = Path("results") / "figures"
+S10 = Path("results") / "semana10"
 FONTES = {
     "previsoes": PRED / "e3_previsoes.csv",
     "ancora": PRED / "e3_ancora_h1_2013_2025.csv",
@@ -54,12 +67,24 @@ FONTES = {
     "bruto": Path("data") / "raw" / "ipca_sidra_t1737_raw_20261017.json",
     "metadados": Path("data") / "raw" / "ipca_sidra_t1737_metadata_20261017.json",
 }
+FONTES_CONTEXTO = {
+    "s10_descritivas": S10 / "t01_estatisticas_descritivas.csv",
+    "s10_media_mes": S10 / "t03_media_por_mes.csv",
+    "s10_metricas": S10 / "t06_metricas_2013_2025.csv",
+    "s10_dm": S10 / "t07_diebold_mariano.csv",
+    "s10_dm_sens": S10 / "t10_dm_sensibilidade.csv",
+    "plano": Path("docs") / "plano_conclusao_imecd.md",
+    "diario": Path("docs") / "diario_decisoes.md",
+    "readme": Path("README.md"),
+    "registro_ia": Path("docs") / "registro_uso_ia.md",
+    "literatura": Path("article") / "literatura_comparada.md",
+}
 DESTINO = Path("docs")
 ARQ_DADOS_JS = DESTINO / "dados.js"
 PASTA_FIGURAS_PAINEL = DESTINO / "figuras"
 JANELAS = ("expansiva", "deslizante96")
 HORIZONTES = (1, 2, 3, 6, 12)
-# Seção 6.4: nome no artigo (forma completa) e forma curta usada nas legendas das figuras
+# Seção 6.4: nome no artigo (forma completa) e descrição
 NOMES_SECAO_6_4 = {
     "ingenuo": "Ingênuo",
     "media12": "Média de 12 meses",
@@ -83,48 +108,180 @@ AVISO_EXTENSAO = (
     "publicada verificada. Para municípios sem índice próprio, os preços vêm da área de divulgação do IBGE indicada."
 )
 LEGENDAS_FIGURAS = {
-    "fig1": "Figura 1 — Série do IPCA e volatilidade (2005–2025)",
+    "fig1": "Figura 1 — Série do IPCA e volatilidade",
     "fig2": "Figura 2 — Sazonalidade, ACF e PACF",
     "fig3": "Figura 3 — Razão RMSE/AR-sazonal por horizonte e janela",
     "fig4": "Figura 4 — Observado × previsto, h = 1 e h = 6 (janela expansiva)",
     "fig5": "Figura 5 — RMSE por subperíodo e horizonte",
     "fig6": "Figura 6 — Extrapolação do Random Forest",
 }
+NOMES_RECORTES = {"completo": "completo", "sem_2020_2022": "sem 2020–2022"}
+# Nomes da Semana 10 (t06/t07/t10) → códigos da Seção 6.4
+NOMES_SEMANA10 = {"Ingênuo": "ingenuo", "ARIMA": "ar_sazonal", "Ridge": "ridge", "Random Forest": "rf"}
 
 
+# ================================================================================ utilitários
 def sha256_arquivo(caminho: Path) -> str:
     """SHA-256 em hexadecimal do conteúdo de um arquivo."""
     return hashlib.sha256(Path(caminho).read_bytes()).hexdigest()
 
 
+def _nativo(v):
+    """Converte escalares numpy em tipos nativos e ``NaN`` em ``None`` (JSON válido)."""
+    if isinstance(v, np.generic):
+        v = v.item()
+    if isinstance(v, float) and np.isnan(v):
+        return None
+    return v
+
+
+def _registros(df: pd.DataFrame) -> list[dict]:
+    """Converte um DataFrame em lista de dicionários com tipos nativos (``NaN`` vira ``None``)."""
+    return [{k: _nativo(v) for k, v in r.items()} for r in df.to_dict("records")]
+
+
+def _aaaamm(d) -> str:
+    """Data como texto ``AAAA-MM``."""
+    return f"{pd.Timestamp(d):%Y-%m}"
+
+
+# ============================================================================ leitura das fontes
 def ler_fontes(raiz: Path = RAIZ) -> dict:
-    """Lê os CSVs de ``FONTES`` (só ``results/``) e a série congelada (``carregar_ipca``, que confere o SHA-256)."""
-    faltando = [rel.as_posix() for rel in FONTES.values() if not (raiz / rel).exists()]
+    """Lê os CSVs de ``FONTES`` e ``FONTES_CONTEXTO`` e a série congelada (``carregar_ipca``, que confere o SHA-256).
+
+    Levanta ``FileNotFoundError`` se algum arquivo faltar. Textos (plano, diário, README,
+    registro e literatura) são devolvidos como ``str``.
+    """
+    todas = {**FONTES, **FONTES_CONTEXTO}
+    faltando = [rel.as_posix() for rel in todas.values() if not (raiz / rel).exists()]
     if faltando:
         raise FileNotFoundError(f"Fontes do painel ausentes: {faltando}")
     dtype = {"origem_m_t": str, "alvo": str, "parametros": str}
-    fontes = {nome: pd.read_csv(raiz / rel, dtype=dtype) for nome, rel in FONTES.items() if rel.suffix == ".csv"}
+    fontes = {}
+    for nome, rel in todas.items():
+        if rel.suffix == ".csv":
+            fontes[nome] = pd.read_csv(raiz / rel, dtype=dtype)
+        elif rel.suffix == ".md":
+            fontes[nome] = (raiz / rel).read_text(encoding="utf-8")
     fontes["serie"] = carregar_ipca(raiz)
     return fontes
 
 
-def _registros(df: pd.DataFrame) -> list[dict]:
-    """Converte um DataFrame em lista de dicionários com tipos nativos (NaN vira ``None``)."""
-    limpo = df.astype(object).where(pd.notna(df), None)
-    return [{k: (v.item() if isinstance(v, np.generic) else v) for k, v in r.items()} for r in limpo.to_dict("records")]
+# ===================================================================== extração de textos
+def texto_dec016(plano: str) -> dict:
+    """Texto literal da DEC-016 (Seção 5 do plano), sem marcação Markdown, e o nível ``NIVEL_DEC016``."""
+    bloco = plano.split("### DEC-016", 1)[1].split("\n### ", 1)[0]
+    titulo, corpo = bloco.split("\n", 1)
+    linhas = [l.strip() for l in corpo.strip().splitlines() if l.strip()]
+    limpa = [re.sub(r"\*\*(.+?)\*\*", r"\1", l) for l in linhas]
+    return {"titulo": "DEC-016 " + titulo.strip(), "linhas": limpa, "nivel": NIVEL_DEC016,
+            "sem_evidencia": "sem evidência de diferença"}
 
 
-def _colunas(df: pd.DataFrame) -> dict[str, list]:
-    """Formato colunar ``{coluna: [valores]}`` com tipos nativos, para tabelas longas."""
-    return {c: [v.item() if isinstance(v, np.generic) else v for v in df[c].tolist()] for c in df.columns}
+def lista_decs(diario: str) -> list[dict]:
+    """DECs do índice do diário (``| DEC-0NN | data | fase | tema |``), na ordem em que aparecem."""
+    decs = []
+    for m in re.finditer(r"^\| (DEC-\d{3}) \| (\d{4}-\d{2}-\d{2}) \| ([^|]+) \| ([^|]+) \|", diario, re.MULTILINE):
+        decs.append({"id": m.group(1), "data": m.group(2), "fase": m.group(3).strip(), "tema": m.group(4).strip()})
+    return decs
+
+
+def comandos_readme(readme: str) -> list[str]:
+    """Os comandos do primeiro bloco ``powershell`` da seção "Reprodução em 3 Comandos" do README."""
+    secao = readme.split("## Reprodução em 3 Comandos", 1)[1]
+    bloco = re.search(r"```powershell\n(.*?)```", secao, re.DOTALL).group(1)
+    return [l.strip() for l in bloco.splitlines() if l.strip()]
+
+
+def uso_ia(registro: str) -> list[dict]:
+    """Ferramentas do registro de uso de IA, com o número de registros e os pacotes de trabalho (WP) de cada uma."""
+    por_ferramenta: dict[str, list[str]] = {}
+    for linha in registro.splitlines():
+        partes = [p.strip() for p in linha.strip().strip("|").split("|")]
+        if len(partes) >= 7 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", partes[0]):
+            por_ferramenta.setdefault(partes[1], []).append(partes[2])
+    return [{"ferramenta": f, "registros": len(w), "wps": w} for f, w in por_ferramenta.items()]
+
+
+def referencias_metodo(literatura: str) -> list[dict]:
+    """Referências de método verificadas (Seção 2.1 de ``literatura_comparada.md``); nenhum item com NÃO VERIFICADO."""
+    secao = literatura.split("### 2.1", 1)[1].split("\n## ", 1)[0]
+    itens = []
+    for m in re.finditer(r"^- (.+?): (.+?)\.?$", secao, re.MULTILINE):
+        if "NÃO VERIFICAD" not in m.group(0) and "NV" not in m.group(0).split():
+            itens.append({"referencia": m.group(1).strip(), "uso": m.group(2).strip()})
+    return itens
+
+
+def especificacoes_modelos() -> list[dict]:
+    """Tabela "Como cada modelo aprende" (DEC-013, DEC-014 e DEC-019), com os números lidos das constantes de ``src/imecd``."""
+    alfas = ml_const.GRADE_ALPHA_RIDGE
+    grade_rf = ml_const.GRADE_RF
+    br = lambda x: f"{x:g}".replace(".", ",")  # noqa: E731  (número em pt-BR)
+    lista = lambda xs: ", ".join(f'"{x}"' if isinstance(x, str) else br(x) for x in xs)  # noqa: E731
+    sarimas = "; ".join(f"({o[0]},{o[1]},{o[2]})({s[0]},{s[1]},{s[2]})_{s[3]}" for o, s in econ_const.GRADE_SARIMA)
+    validacao = (f"TimeSeriesSplit({prot_const.N_DOBRAS_P3} dobras, blocos de {prot_const.TAMANHO_VALIDACAO_P3} meses, "
+                 f"gap = h − 1; primeiro sub-treino ≥ {prot_const.MIN_SUBTREINO_P3})")
+    return [
+        {"modelo": "ingenuo", "estimacao": "sem estimação", "previsao": "repete o último valor publicado",
+         "selecao": "—"},
+        {"modelo": "media12", "estimacao": "sem estimação", "previsao": "média dos últimos 12 meses publicados",
+         "selecao": "—"},
+        {"modelo": "sazonal", "estimacao": "sem estimação", "previsao": "valor do mesmo mês do ano anterior ao alvo",
+         "selecao": "—"},
+        {"modelo": "ar_sazonal", "estimacao": "AR(p) com intercepto por mínimos quadrados condicionais (AutoReg)",
+         "previsao": "iterada até o horizonte h",
+         "selecao": f"p ∈ {{1, …, {econ_const.P_MAX_AR}}}, com ou sem dummies mensais, por AIC em toda origem"},
+        {"modelo": "sarima", "estimacao": "SARIMAX por máxima verossimilhança exata",
+         "previsao": "iterada até o horizonte h",
+         "selecao": f"grade de {len(econ_const.GRADE_SARIMA)} especificações [{sarimas}] por AIC na primeira origem e a "
+                    f"cada {econ_const.PERIODO_SELECAO_SARIMA} origens; fallback AR(1)"},
+        {"modelo": "ridge", "estimacao": "StandardScaler + Ridge sobre os atributos defasados",
+         "previsao": "direta: um modelo por h",
+         "selecao": f"α em {len(alfas)} valores de {br(alfas.min())} a {br(alfas.max())} (escala log) em toda origem; {validacao}"},
+        {"modelo": "rf", "estimacao": f"Random Forest com {ml_const.N_ARVORES_RF} árvores (semente {ml_const.SEMENTE})",
+         "previsao": "direta: um modelo por h",
+         "selecao": f"min_samples_leaf ∈ {{{lista(grade_rf['min_samples_leaf'])}}} × max_features ∈ {{{lista(grade_rf['max_features'])}}}, "
+                    f"busca com {ml_const.N_ARVORES_RF_BUSCA} árvores na primeira origem e a cada "
+                    f"{ml_const.PERIODO_BUSCA_RF}; {validacao}"},
+    ]
+
+
+def regras_protocolo() -> dict:
+    """Constantes do protocolo P3 usadas na linha do tempo (janela de 96 meses, primeira linha do ML e validação interna)."""
+    w = prot_const.W_DESLIZANTE
+    return {
+        "w_deslizante": w,
+        "defasagens": 12,
+        "primeira_linha_ml": _aaaamm(prot_const.PRIMEIRA_LINHA_ML),
+        "inicio_amostra": _aaaamm(prot_const.INICIO_AMOSTRA),
+        "fim_amostra": _aaaamm(prot_const.FIM_AMOSTRA),
+        "n_dobras": prot_const.N_DOBRAS_P3,
+        "tamanho_validacao": prot_const.TAMANHO_VALIDACAO_P3,
+        "min_subtreino": prot_const.MIN_SUBTREINO_P3,
+        "familias": {f: [list(p) for p in pares] for f, pares in FAMILIAS_DM.items()},
+    }
+
+
+# ================================================================================= montagem
+def _compactar_diagnostico(df: pd.DataFrame, colunas_valor: list[str], extras: list[str]) -> dict:
+    """Agrupa ``e3_t04``/``e3_t05`` por janela → h → origem, com os valores na ordem dos atributos."""
+    atributos = list(dict.fromkeys(df["atributo"]))
+    saida: dict = {}
+    for (janela, h, origem), g in df.groupby(["janela", "h", "origem_m_t"], sort=False):
+        g = g.set_index("atributo").loc[atributos]
+        reg = {c: [_nativo(v) for v in g[c]] for c in colunas_valor}
+        reg.update({e: _nativo(g[e].iloc[0]) for e in extras})
+        saida.setdefault(janela, {}).setdefault(str(int(h)), {})[str(origem)] = reg
+    return {"atributos": atributos, "dados": saida}
 
 
 def montar_dados(fontes: dict, raiz: Path = RAIZ) -> dict:
     """Monta o dicionário exportado para ``docs/dados.js`` a partir das fontes já lidas, sem recalcular métricas.
 
-    Previsões em formato colunar por janela, h e modelo (``previsto`` e ``n_treino`` na
-    ordem dos 144 alvos comuns); métricas, DM, âncora e diagnósticos como registros iguais
-    aos CSVs; vereditos da DEC-016 (``veredito_dec016``) como texto pronto.
+    Previsões em formato colunar por janela, h e modelo (``previsto``, ``n_treino`` e
+    ``parametros`` na ordem dos alvos comuns); métricas, DM, âncora e diagnósticos iguais aos
+    CSVs; vereditos da DEC-016 como texto; textos de contexto lidos dos documentos do projeto.
     """
     prev, serie = fontes["previsoes"], fontes["serie"]
     alvos = sorted(prev["alvo"].unique())
@@ -135,23 +292,29 @@ def montar_dados(fontes: dict, raiz: Path = RAIZ) -> dict:
         previsoes[janela] = {}
         for h in HORIZONTES:
             bloco = prev[(prev["janela"] == janela) & (prev["h"] == h)]
+            por_modelo = {}
+            for m in MODELOS_P3:
+                g = bloco[bloco["modelo"] == m].set_index("alvo").loc[alvos]
+                por_modelo[m] = {
+                    "previsto": [float(x) for x in g["previsto"]],
+                    "n_treino": [int(x) for x in g["n_treino"]],
+                    "parametros": [str(x) for x in g["parametros"]],
+                }
             previsoes[janela][str(h)] = {
-                "origens": bloco[bloco["modelo"] == "ar_sazonal"]["origem_m_t"].tolist(),
-                "modelos": {
-                    m: {
-                        "previsto": [float(x) for x in bloco[bloco["modelo"] == m].set_index("alvo").loc[alvos, "previsto"]],
-                        "n_treino": [int(x) for x in bloco[bloco["modelo"] == m].set_index("alvo").loc[alvos, "n_treino"]],
-                    }
-                    for m in MODELOS_P3
-                },
+                "origens": bloco[bloco["modelo"] == "ar_sazonal"].set_index("alvo").loc[alvos, "origem_m_t"].tolist(),
+                "modelos": por_modelo,
             }
     sums = {}
     for linha in (raiz / FONTES["sha256sums"]).read_text(encoding="utf-8").splitlines():
         if linha.strip():
-            h, nome = linha.split()
-            sums[nome] = h
+            valor, nome = linha.split()
+            sums[nome] = valor
+    anc = fontes["ancora"]
+    desc = fontes["s10_descritivas"].set_index(fontes["s10_descritivas"].columns[0])
+    col_total = desc.columns[0]
+    media_mes = fontes["s10_media_mes"].rename(columns={fontes["s10_media_mes"].columns[0]: "mes"})
     return {
-        "versao": "Caderno do IPCA v2 (Etapa 3, protocolo P3)",
+        "versao": "Caderno do IPCA v3 (Etapa 3, protocolo P3)",
         "modelos": list(MODELOS_P3),
         "nomes": NOMES_SECAO_6_4,
         "nomes_curtos": dict(NOMES_ARTIGO),
@@ -160,40 +323,69 @@ def montar_dados(fontes: dict, raiz: Path = RAIZ) -> dict:
         "cor_observado": COR_OBSERVADO,
         "janelas": list(JANELAS),
         "horizontes": list(HORIZONTES),
-        "recortes": ["completo", "2014-2016", "2017-2019", "2020-2022", "2023-2025", "sem_2020_2022"],
-        "serie": {"datas": [f"{d:%Y-%m}" for d in serie.index], "valores": [float(v) for v in serie.values]},
+        "recortes": list(RECORTES_P3),
+        "nomes_recortes": {r: NOMES_RECORTES.get(r, r.replace("-", "–")) for r in RECORTES_P3},
+        "periodos": {
+            "serie": [_aaaamm(serie.index.min()), _aaaamm(serie.index.max())],
+            "alvos": [alvos[0], alvos[-1]],
+            "ancora": [str(anc["alvo"].min()), str(anc["alvo"].max())],
+        },
+        "serie": {"datas": [_aaaamm(d) for d in serie.index], "valores": [float(v) for v in serie.values]},
         "alvos": alvos,
         "observado": [float(x) for x in observado],
         "previsoes": previsoes,
         "metricas": _registros(fontes["t01"]),
         "dm": _registros(fontes["t02"]),
         "veredito_dec016": _registros(veredito_dec016(fontes["t01"], fontes["t02"])),
+        "dec016": texto_dec016(fontes["plano"]),
+        "ancora_n": int(anc[anc["modelo"] == "ar_sazonal"].shape[0]),
         "ancora_metricas": _registros(fontes["t01_ancora"]),
         "ancora_dm": _registros(fontes["t02_ancora"]),
         "vies_regime": _registros(fontes["t03"]),
-        "coef_ridge": _colunas(fontes["t04"]),
-        "importancia_rf": _colunas(fontes["t05"]),
+        "coef_ridge": _compactar_diagnostico(fontes["t04"], ["coeficiente_padronizado"], ["alpha", "n_treino", "intercepto"]),
+        "importancia_rf": _compactar_diagnostico(
+            fontes["t05"], ["importancia_media", "importancia_dp"],
+            ["n_treino", "max_features", "min_samples_leaf", "n_estimators", "n_repeats"]),
         "extrapolacao_rf": _registros(fontes["t06"]),
         "ar_amostra_ml": _registros(fontes["t07"]),
         "log_sarima": _registros(fontes["log"][fontes["log"]["modelo"] == "sarima"][
             ["protocolo", "janela", "h", "n_fallbacks", "n_nao_convergidas", "n_avisos_convergencia"]]),
+        "semana10": {
+            "rotulo": "Semana 10 (Etapa 2, congelada) — histórico, não é o resultado principal",
+            "descritivas": {"coluna": col_total, "linhas": [{"estatistica": i, "valor": _nativo(v)}
+                                                           for i, v in desc[col_total].items()]},
+            "media_por_mes": _registros(media_mes),
+            "metricas": [{**{k: _nativo(v) for k, v in r.items()}, "codigo": NOMES_SEMANA10.get(r["modelo"])}
+                         for r in fontes["s10_metricas"].rename(columns={fontes["s10_metricas"].columns[0]: "modelo"})
+                         .to_dict("records")],
+            "dm": _registros(fontes["s10_dm"]),
+            "dm_sensibilidade": _registros(fontes["s10_dm_sens"]),
+        },
+        "especificacoes": especificacoes_modelos(),
+        "protocolo": regras_protocolo(),
+        "decs": lista_decs(fontes["diario"]),
+        "comandos_readme": comandos_readme(fontes["readme"]),
+        "uso_ia": uso_ia(fontes["registro_ia"]),
+        "referencias_metodo": referencias_metodo(fontes["literatura"]),
         "sha256": sums,
         "fontes": {nome: rel.as_posix() for nome, rel in FONTES.items()},
+        "fontes_contexto": {nome: rel.as_posix() for nome, rel in FONTES_CONTEXTO.items()},
         "figuras": [{"chave": k, "arquivo": f"figuras/{v}", "legenda": LEGENDAS_FIGURAS[k]} for k, v in ARQUIVOS_FIGURAS.items()],
         "aviso_extensao": AVISO_EXTENSAO,
     }
 
 
+# =============================================================================== conferência
 def conferir_dados(dados: dict, fontes: dict, raiz: Path = RAIZ) -> None:
-    """Teste do exportador (Seção 10.3): SHA-256 da base, N = 252, N = 144 por combinação, observado = bruto e métricas = CSVs.
+    """Teste do exportador (Seção 10.3): SHA-256, N = 252, N = 144 por combinação, observado = bruto e tabelas = CSVs.
 
     Levanta ``AssertionError`` na primeira divergência.
     """
     for nome in ("bruto", "metadados"):
         arq = raiz / FONTES[nome]
         assert sha256_arquivo(arq) == dados["sha256"][arq.name], f"SHA-256 divergente: {arq.name}"
-    assert len(dados["serie"]["valores"]) == 252 and dados["serie"]["datas"][0] == "2005-01"
-    assert len(dados["alvos"]) == 144 and dados["alvos"][0] == "2014-01" and dados["alvos"][-1] == "2025-12"
+    assert len(dados["serie"]["valores"]) == 252 and dados["serie"]["datas"][0] == dados["periodos"]["serie"][0]
+    assert len(dados["alvos"]) == 144 and [dados["alvos"][0], dados["alvos"][-1]] == dados["periodos"]["alvos"]
     serie = fontes["serie"]
     bruto = dict(zip(dados["serie"]["datas"], dados["serie"]["valores"]))
     assert all(bruto[a] == o for a, o in zip(dados["alvos"], dados["observado"])), "observado diferente do bruto"
@@ -202,19 +394,31 @@ def conferir_dados(dados: dict, fontes: dict, raiz: Path = RAIZ) -> None:
         for h in HORIZONTES:
             for m in MODELOS_P3:
                 p = dados["previsoes"][janela][str(h)]["modelos"][m]
-                g = prev[(prev["janela"] == janela) & (prev["h"] == h) & (prev["modelo"] == m)]
-                assert len(p["previsto"]) == len(p["n_treino"]) == len(g) == 144, (janela, h, m)
-                assert np.array_equal(g.sort_values("alvo")["previsto"].to_numpy(), np.array(p["previsto"]))
-                assert np.array_equal(g.sort_values("alvo")["observado"].to_numpy(), serie.loc[pd.to_datetime(g.sort_values("alvo")["alvo"])].to_numpy())
+                g = prev[(prev["janela"] == janela) & (prev["h"] == h) & (prev["modelo"] == m)].sort_values("alvo")
+                assert len(p["previsto"]) == len(p["n_treino"]) == len(p["parametros"]) == len(g) == 144, (janela, h, m)
+                assert np.array_equal(g["previsto"].to_numpy(), np.array(p["previsto"]))
+                assert list(g["parametros"]) == p["parametros"]
+                assert np.array_equal(g["observado"].to_numpy(), serie.loc[pd.to_datetime(g["alvo"])].to_numpy())
     for chave, df in (("metricas", fontes["t01"]), ("dm", fontes["t02"]), ("vies_regime", fontes["t03"]),
                       ("extrapolacao_rf", fontes["t06"]), ("ar_amostra_ml", fontes["t07"]),
                       ("ancora_metricas", fontes["t01_ancora"]), ("ancora_dm", fontes["t02_ancora"])):
         reexibido = pd.DataFrame(dados[chave])[list(df.columns)]
         pd.testing.assert_frame_equal(reexibido.reset_index(drop=True), df.reset_index(drop=True),
                                       check_dtype=False, check_exact=True)
+    for chave, df, cols in (("coef_ridge", fontes["t04"], ["coeficiente_padronizado"]),
+                            ("importancia_rf", fontes["t05"], ["importancia_media", "importancia_dp"])):
+        comp = dados[chave]
+        for _, r in df.iterrows():
+            reg = comp["dados"][r["janela"]][str(int(r["h"]))][str(r["origem_m_t"])]
+            i = comp["atributos"].index(r["atributo"])
+            assert all(reg[c][i] == r[c] for c in cols), (chave, r["janela"], r["h"], r["origem_m_t"], r["atributo"])
     assert set(dados["nomes"]) == set(MODELOS_P3)
+    assert dados["dec016"]["sem_evidencia"] in dados["dec016"]["linhas"][-1] or any(
+        dados["dec016"]["sem_evidencia"] in l for l in dados["dec016"]["linhas"])
+    assert all("NÃO VERIFICAD" not in json.dumps(r, ensure_ascii=False) for r in dados["referencias_metodo"])
 
 
+# ================================================================================== gravação
 def escrever_dados_js(dados: dict, destino: Path) -> Path:
     """Grava ``window.DADOS_CADERNO = {...};`` em ``destino`` (UTF-8, JSON compacto e determinístico)."""
     destino = Path(destino)
@@ -232,10 +436,7 @@ def copiar_figuras(raiz: Path = RAIZ, destino: Path | None = None) -> list[Path]
     """Copia as 6 figuras de ``results/figures/`` para ``docs/figuras/`` (o GitHub Pages só serve ``docs/``)."""
     destino = raiz / PASTA_FIGURAS_PAINEL if destino is None else Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
-    copias = []
-    for nome in ARQUIVOS_FIGURAS.values():
-        copias.append(Path(shutil.copyfile(raiz / FIG / nome, destino / nome)))
-    return copias
+    return [Path(shutil.copyfile(raiz / FIG / nome, destino / nome)) for nome in ARQUIVOS_FIGURAS.values()]
 
 
 def exportar(raiz: Path = RAIZ, destino: Path | None = None, informar=print) -> dict:
@@ -244,9 +445,10 @@ def exportar(raiz: Path = RAIZ, destino: Path | None = None, informar=print) -> 
     fontes = ler_fontes(raiz)
     dados = montar_dados(fontes, raiz)
     conferir_dados(dados, fontes, raiz)
-    escrever_dados_js(dados, destino / ARQ_DADOS_JS.name)
+    arq = escrever_dados_js(dados, destino / ARQ_DADOS_JS.name)
     copiar_figuras(raiz, destino / PASTA_FIGURAS_PAINEL.name)
-    informar(f"[gravado] {ARQ_DADOS_JS.as_posix()} e {len(ARQUIVOS_FIGURAS)} figuras em {PASTA_FIGURAS_PAINEL.as_posix()}/")
+    informar(f"[gravado] {ARQ_DADOS_JS.as_posix()} ({arq.stat().st_size / 1024:.0f} KB, {len(dados)} chaves) e "
+             f"{len(ARQUIVOS_FIGURAS)} figuras em {PASTA_FIGURAS_PAINEL.as_posix()}/")
     return dados
 
 

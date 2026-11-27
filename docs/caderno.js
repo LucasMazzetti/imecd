@@ -1,316 +1,824 @@
-// Caderno do IPCA v2 — interface (DOM). Usa só window.DADOS_CADERNO e window.CadernoLogica.
-// Nada é estimado aqui: tabelas e gráficos reexibem os números exportados de results/.
+// Caderno do IPCA v3 — interface (DOM e gráficos SVG). Usa só window.DADOS_CADERNO e window.CadernoLogica.
+// Nada é estimado aqui: tabelas, gráficos e frases reexibem os números exportados de results/.
 (function () {
   "use strict";
   const D = window.DADOS_CADERNO;
   const L = window.CadernoLogica;
   const $ = (id) => document.getElementById(id);
-  const NOMES_JANELA = { expansiva: "expansiva", deslizante96: "deslizante (96 meses)" };
-  const NS = "http://www.w3.org/2000/svg";
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const SEM = D.dec016.sem_evidencia;
+  const NIVEL = D.dec016.nivel;
+  const ML = ["ridge", "rf"];
+  const NOMES_JANELA = { expansiva: "expansiva", deslizante96: "deslizante (" + D.protocolo.w_deslizante + " meses)" };
+  // Tracejado por modelo: a informação não depende só da cor
+  const TRACO = { ingenuo: "2 4", media12: "7 4", sazonal: "1 4", ar_sazonal: "", sarima: "9 3 2 3", ridge: "5 3", rf: "12 4" };
 
-  // ------------------------------------------------------------------ utilitários de DOM
-  function opcoes(sel, valores, rotulo) {
-    sel.innerHTML = "";
-    valores.forEach((v) => {
-      const o = document.createElement("option");
-      o.value = v; o.textContent = rotulo ? rotulo(v) : v;
-      sel.appendChild(o);
+  // =========================================================================== utilitários de DOM
+  function el(tag, attrs, filhos) {
+    const e = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => {
+      if (k === "texto") e.textContent = v; else if (k === "html") e.innerHTML = v; else e.setAttribute(k, v);
     });
+    (filhos || []).forEach((f) => e.appendChild(typeof f === "string" ? document.createTextNode(f) : f));
+    return e;
   }
+  function svg(tag, attrs, pai) {
+    const e = document.createElementNS(SVG_NS, tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => e.setAttribute(k, v));
+    if (pai) pai.appendChild(e);
+    return e;
+  }
+  function texto(pai, x, y, conteudo, attrs) {
+    const t = svg("text", Object.assign({ x: x, y: y }, attrs || {}), pai);
+    t.textContent = conteudo;
+    return t;
+  }
+  function opcoes(sel, valores, rotulo, padrao) {
+    sel.innerHTML = "";
+    valores.forEach((v) => sel.appendChild(el("option", { value: v, texto: rotulo ? rotulo(v) : String(v) })));
+    if (padrao !== undefined) sel.value = String(padrao);
+  }
+  function colocar(id, filho) { const a = $(id); a.innerHTML = ""; if (filho) a.appendChild(filho); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
-  function tabela(colunas, linhas) {
-    // colunas: [{titulo, campo, fmt?, texto?}]
-    const t = document.createElement("table");
+  /** Tabela HTML. colunas: [{titulo, campo (texto ou função), fmt?, texto?}]; linhas: objetos. */
+  function tabela(colunas, linhas, opts) {
+    opts = opts || {};
+    const t = el("table");
+    if (opts.legenda) t.appendChild(el("caption", { texto: opts.legenda }));
     const cab = t.createTHead().insertRow();
-    colunas.forEach((c) => { const th = document.createElement("th"); th.textContent = c.titulo; cab.appendChild(th); });
+    colunas.forEach((c) => cab.appendChild(el("th", { scope: "col", class: c.texto ? "texto" : "", texto: c.titulo })));
     const corpo = t.createTBody();
     linhas.forEach((l) => {
       const tr = corpo.insertRow();
+      if (opts.destaque && opts.destaque(l)) tr.className = "destaque";
       colunas.forEach((c) => {
-        const td = tr.insertCell();
         const v = typeof c.campo === "function" ? c.campo(l) : l[c.campo];
+        const td = tr.insertCell();
         td.textContent = c.fmt ? c.fmt(v) : (v === null || v === undefined ? "—" : String(v));
         if (c.texto) td.className = "texto";
-        if (c.classe) { const k = c.classe(l); if (k) td.classList.add(k); }
+        if (c.classe && c.classe(l)) td.classList.add(c.classe(l));
       });
     });
     return t;
   }
-
-  function colocar(id, elemento) { const alvo = $(id); alvo.innerHTML = ""; alvo.appendChild(elemento); }
-
-  function svg(tag, attrs, pai) {
-    const e = document.createElementNS(NS, tag);
-    Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v));
-    if (pai) pai.appendChild(e);
-    return e;
+  function leitura(id, titulo, itens, rodape) {
+    const caixa = $(id); caixa.innerHTML = "";
+    caixa.appendChild(el("h4", { texto: titulo }));
+    const ul = el("ul");
+    itens.forEach((i) => ul.appendChild(el("li", { html: i })));
+    caixa.appendChild(ul);
+    if (rodape) caixa.appendChild(el("p", { class: "nota", texto: rodape }));
   }
+  const f3 = (v) => L.fmt(v, 3), f4 = (v) => L.fmt(v, 4), fp = (v) => L.fmt(v, 3, true), fp4 = (v) => L.fmt(v, 4, true);
+  const fc = (v) => (Math.abs(v) >= 100 ? L.fmtInt(Math.round(v)) : L.fmt(v, 3));  // número compacto (ex.: α)
+  const NOMES_FAMILIA = { primaria: "primária", secundaria: "secundária" };
+  const nomeJ = (j) => NOMES_JANELA[j];
+  const nomeC = (m) => L.nomeModelo(D, m, true);
 
-  // Gráfico de linhas simples, sem eixo duplo; tooltips (<title>) com valores exatos.
-  function graficoLinhas(id, rotulosX, series, opts) {
-    const W = 900, H = opts.altura || 320, m = { e: 56, d: 16, t: 14, b: 38 };
-    const todos = series.flatMap((s) => s.valores).concat(opts.referencia !== undefined ? [opts.referencia] : []);
-    let ymin = Math.min(...todos), ymax = Math.max(...todos);
-    const folga = (ymax - ymin) * 0.08 || 0.05; ymin -= folga; ymax += folga;
-    const x = (i) => m.e + (rotulosX.length === 1 ? 0 : i * (W - m.e - m.d) / (rotulosX.length - 1));
-    const y = (v) => m.t + (ymax - v) * (H - m.t - m.b) / (ymax - ymin);
-    const raiz = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": opts.titulo || "gráfico" });
-    for (let k = 0; k <= 4; k++) {
-      const v = ymin + k * (ymax - ymin) / 4;
-      svg("line", { x1: m.e, x2: W - m.d, y1: y(v), y2: y(v), stroke: "#e6e6e3" }, raiz);
-      const t = svg("text", { x: m.e - 6, y: y(v) + 4, "text-anchor": "end" }, raiz); t.textContent = L.fmt(v, 2);
-    }
-    if (opts.referencia !== undefined) {
-      svg("line", { x1: m.e, x2: W - m.d, y1: y(opts.referencia), y2: y(opts.referencia), stroke: "#7a7a75", "stroke-width": 1.4 }, raiz);
-    }
-    const passo = Math.max(1, Math.ceil(rotulosX.length / 12));
-    rotulosX.forEach((r, i) => {
-      if (i % passo !== 0 && i !== rotulosX.length - 1) return;
-      const t = svg("text", { x: x(i), y: H - m.b + 16, "text-anchor": "middle" }, raiz); t.textContent = r;
-    });
-    if (opts.rotuloY) {
-      const t = svg("text", { x: 12, y: H / 2, transform: `rotate(-90 12 ${H / 2})`, "text-anchor": "middle" }, raiz);
-      t.textContent = opts.rotuloY;
-    }
+  // ============================================================================ motor de gráficos
+  function amostraTraco(cor, traco, largura) {
+    const s = svg("svg", { viewBox: "0 0 30 10", "aria-hidden": "true" });
+    svg("line", { x1: 0, x2: 30, y1: 5, y2: 5, stroke: cor, "stroke-width": largura || 2.5, "stroke-dasharray": traco || "" }, s);
+    return s;
+  }
+  function legenda(series) {
+    const leg = el("div", { class: "legenda" });
     series.forEach((s) => {
-      const d = s.valores.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-      svg("path", { d: d, fill: "none", stroke: s.cor, "stroke-width": s.espessura || 1.6,
-        "stroke-dasharray": s.tracejado ? "5 3" : "none" }, raiz);
-      if (s.pontos) {
-        s.valores.forEach((v, i) => {
-          const c = svg("circle", { cx: x(i), cy: y(v), r: 3.2, fill: s.cor }, raiz);
-          const tt = svg("title", {}, c); tt.textContent = `${s.nome} — ${rotulosX[i]}: ${L.fmt(v, 4)}`;
-        });
-      }
+      const item = el("span");
+      if (s.tipo === "barra") {
+        const q = svg("svg", { viewBox: "0 0 14 14", "aria-hidden": "true", style: "width:14px;height:14px" });
+        svg("rect", { x: 1, y: 1, width: 12, height: 12, fill: s.vazado ? "url(#hachura-" + s.cor.slice(1) + ")" : s.cor, stroke: s.cor }, q);
+        if (s.vazado) definirHachura(q, s.cor);
+        item.appendChild(q);
+      } else item.appendChild(amostraTraco(s.cor, s.traco, s.largura));
+      item.appendChild(document.createTextNode(s.nome));
+      leg.appendChild(item);
     });
-    const caixa = document.createElement("div");
-    caixa.appendChild(raiz);
-    const leg = document.createElement("div"); leg.className = "legenda";
-    series.forEach((s) => { const sp = document.createElement("span"); sp.style.setProperty("--cor", s.cor); sp.textContent = s.nome; leg.appendChild(sp); });
-    if (opts.referencia !== undefined && opts.nomeReferencia) {
-      const sp = document.createElement("span"); sp.style.setProperty("--cor", "#7a7a75"); sp.textContent = opts.nomeReferencia; leg.appendChild(sp);
+    return leg;
+  }
+  function definirHachura(svgRaiz, cor) {
+    const defs = svg("defs", {}, svgRaiz);
+    const p = svg("pattern", { id: "hachura-" + cor.slice(1), width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
+    svg("rect", { width: 6, height: 6, fill: "#fffdf8" }, p);
+    svg("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: cor, "stroke-width": 3 }, p);
+  }
+  function escala(min, max, folga) {
+    const f = (max - min) * (folga === undefined ? 0.06 : folga) || 0.1;
+    return [min - f, max + f];
+  }
+  function marcas(min, max, n) {
+    const passo = (max - min) / n;
+    const pot = Math.pow(10, Math.floor(Math.log10(passo)));
+    const passoBom = [1, 2, 2.5, 5, 10].map((k) => k * pot).find((k) => k >= passo) || passo;
+    const r = [];
+    for (let v = Math.ceil(min / passoBom) * passoBom; v <= max + 1e-12; v += passoBom) r.push(+v.toFixed(10));
+    return r;
+  }
+  function casasPara(valores) {
+    const amp = Math.max(...valores) - Math.min(...valores);
+    return amp >= 5 ? 0 : amp >= 0.5 ? 1 : 2;
+  }
+
+  /**
+   Gráfico de linhas com um único eixo y.
+   cfg: {rotulosX, series:[{nome, cor, valores, traco}], rotuloY, alt, referencia, dica(i) → html,
+         altura, marcasX(i) → bool, pontos}
+   */
+  function graficoLinhas(id, cfg) {
+    const caixa = $(id); caixa.innerHTML = "";
+    const W = 960, H = cfg.altura || 360, m = { e: 62, d: 18, t: 16, b: 42 };
+    const n = cfg.rotulosX.length;
+    const todos = cfg.series.flatMap((s) => s.valores).filter((v) => v !== null && v !== undefined);
+    if (cfg.referencia !== undefined) todos.push(cfg.referencia);
+    const [ymin, ymax] = escala(Math.min(...todos), Math.max(...todos));
+    const x = cfg.pontos ? (i) => m.e + (i + 0.5) * (W - m.e - m.d) / n
+      : (i) => m.e + (n === 1 ? (W - m.e - m.d) / 2 : i * (W - m.e - m.d) / (n - 1));
+    const y = (v) => m.t + (ymax - v) * (H - m.t - m.b) / (ymax - ymin);
+    const raiz = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": cfg.alt });
+    svg("title", {}, raiz).textContent = cfg.alt;
+    const ticks = marcas(ymin, ymax, 6), casas = casasPara(ticks);
+    ticks.forEach((v) => {
+      svg("line", { x1: m.e, x2: W - m.d, y1: y(v), y2: y(v), stroke: "#e8e2d4", "stroke-width": 1 }, raiz);
+      texto(raiz, m.e - 8, y(v) + 4, L.fmt(v, casas), { "text-anchor": "end" });
+    });
+    if (cfg.referencia !== undefined) {
+      svg("line", { x1: m.e, x2: W - m.d, y1: y(cfg.referencia), y2: y(cfg.referencia), stroke: "#7a7a75", "stroke-width": 1.5 }, raiz);
     }
-    caixa.appendChild(leg);
-    colocar(id, caixa);
-  }
-
-  function figuras(id, chaves) {
-    const alvo = $(id); alvo.innerHTML = "";
-    D.figuras.filter((f) => chaves.includes(f.chave)).forEach((f) => {
-      const fig = document.createElement("figure");
-      const img = document.createElement("img"); img.src = f.arquivo; img.alt = f.legenda; img.loading = "lazy";
-      const cap = document.createElement("figcaption"); cap.textContent = f.legenda + ". Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737).";
-      fig.appendChild(img); fig.appendChild(cap); alvo.appendChild(fig);
+    const marcaX = cfg.marcasX || ((i) => n <= 13 || i % Math.ceil(n / 12) === 0);
+    cfg.rotulosX.forEach((r, i) => { if (marcaX(i)) texto(raiz, x(i), H - m.b + 18, r, { "text-anchor": "middle" }); });
+    if (cfg.rotuloY) texto(raiz, 14, H / 2, cfg.rotuloY, { transform: `rotate(-90 14 ${H / 2})`, "text-anchor": "middle" });
+    cfg.series.forEach((s) => {
+      const d = s.valores.map((v, i) => (v === null ? "" : `${i && s.valores[i - 1] !== null ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`)).join(" ");
+      svg("path", { d: d, fill: "none", stroke: s.cor, "stroke-width": s.largura || 2, "stroke-dasharray": s.traco || "",
+        "stroke-linejoin": "round" }, raiz);
+      if (cfg.pontos) s.valores.forEach((v, i) => { if (v !== null) svg("circle", { cx: x(i), cy: y(v), r: 3.5, fill: s.cor }, raiz); });
     });
+    // área de hover larga (uma faixa por mês) e dica com valores exatos
+    const guia = svg("line", { y1: m.t, y2: H - m.b, stroke: "#55554f", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" }, raiz);
+    const dica = el("div", { class: "dica", role: "status" });
+    if (cfg.dica) {
+      const largura = cfg.pontos || n === 1 ? (W - m.e - m.d) / n : (W - m.e - m.d) / (n - 1);
+      cfg.rotulosX.forEach((_, i) => {
+        const r = svg("rect", { x: x(i) - largura / 2, y: m.t, width: largura, height: H - m.t - m.b, fill: "transparent" }, raiz);
+        r.addEventListener("mouseenter", () => {
+          guia.setAttribute("x1", x(i)); guia.setAttribute("x2", x(i)); guia.setAttribute("visibility", "visible");
+          dica.innerHTML = cfg.dica(i); dica.style.display = "block";
+        });
+        r.addEventListener("mousemove", (ev) => {
+          const caixaR = caixa.getBoundingClientRect();
+          const px = ev.clientX - caixaR.left, py = ev.clientY - caixaR.top;
+          dica.style.left = Math.min(px + 14, caixaR.width - dica.offsetWidth - 6) + "px";
+          dica.style.top = Math.max(py - dica.offsetHeight - 10, 4) + "px";
+        });
+        r.addEventListener("mouseleave", () => { guia.setAttribute("visibility", "hidden"); dica.style.display = "none"; });
+      });
+    }
+    caixa.appendChild(raiz);
+    caixa.appendChild(dica);
+    if (cfg.series.length >= 2 || cfg.nomeReferencia) {
+      const itens = cfg.series.slice();
+      if (cfg.nomeReferencia) itens.push({ nome: cfg.nomeReferencia, cor: "#7a7a75", largura: 1.5 });
+      caixa.appendChild(legenda(itens));
+    }
   }
 
-  const NOTA_DEC016 = "DEC-016 (fixada antes dos resultados): diz-se que um modelo de ML supera o AR-sazonal no horizonte h " +
-    "somente se a razão RMSE < 1 e o p-valor DM principal ajustado por Holm (família primária) < 0,05. Caso contrário: " +
-    "\"sem evidência de diferença\". Se MAE e RMSE divergirem, relatam-se as duas métricas sem eleger vencedor. " +
-    "Diferenças pontuais nas tabelas não são, por si, evidência de superioridade.";
+  /**
+   Barras verticais agrupadas. cfg: {grupos:[rótulo], series:[{nome, cor, valores, vazado, erro?}], rotuloY, alt,
+   referencia, rotulosValor (bool), dica(g, s) → html}
+   */
+  function graficoBarras(id, cfg) {
+    const caixa = $(id); caixa.innerHTML = "";
+    const W = 960, H = cfg.altura || 340, m = { e: 62, d: 18, t: 18, b: 46 };
+    const vals = cfg.series.flatMap((s) => s.valores.map((v, i) => [v - ((s.erro && s.erro[i]) || 0), v + ((s.erro && s.erro[i]) || 0)])).flat();
+    if (cfg.referencia !== undefined) vals.push(cfg.referencia);
+    vals.push(0);
+    const [ymin, ymax] = escala(Math.min(...vals), Math.max(...vals), 0.08);
+    const y = (v) => m.t + (ymax - v) * (H - m.t - m.b) / (ymax - ymin);
+    const raiz = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": cfg.alt });
+    svg("title", {}, raiz).textContent = cfg.alt;
+    cfg.series.filter((s) => s.vazado).forEach((s) => definirHachura(raiz, s.cor));
+    const ticks = marcas(ymin, ymax, 6), casas = casasPara(ticks);
+    ticks.forEach((v) => {
+      svg("line", { x1: m.e, x2: W - m.d, y1: y(v), y2: y(v), stroke: "#e8e2d4" }, raiz);
+      texto(raiz, m.e - 8, y(v) + 4, L.fmt(v, casas), { "text-anchor": "end" });
+    });
+    svg("line", { x1: m.e, x2: W - m.d, y1: y(0), y2: y(0), stroke: "#7a7a75", "stroke-width": 1.2 }, raiz);
+    const ng = cfg.grupos.length, ns = cfg.series.length;
+    const largG = (W - m.e - m.d) / ng, largB = Math.min(48, (largG * 0.8) / ns);
+    const dica = el("div", { class: "dica", role: "status" });
+    cfg.grupos.forEach((g, gi) => {
+      const x0 = m.e + gi * largG + (largG - largB * ns) / 2;
+      texto(raiz, m.e + gi * largG + largG / 2, H - m.b + 18, g, { "text-anchor": "middle" });
+      if (cfg.subrotulos) texto(raiz, m.e + gi * largG + largG / 2, H - m.b + 34, cfg.subrotulos[gi], { "text-anchor": "middle" });
+      cfg.series.forEach((s, si) => {
+        const v = s.valores[gi];
+        if (v === null || v === undefined) return;
+        const xb = x0 + si * largB;
+        const r = svg("rect", { x: xb + 1, y: Math.min(y(v), y(0)), width: largB - 2, height: Math.abs(y(v) - y(0)),
+          fill: s.vazado ? "url(#hachura-" + s.cor.slice(1) + ")" : s.cor, stroke: s.cor, "stroke-width": 1.2 }, raiz);
+        if (s.erro && s.erro[gi]) {
+          const xc = xb + largB / 2;
+          svg("line", { x1: xc, x2: xc, y1: y(v - s.erro[gi]), y2: y(v + s.erro[gi]), stroke: "#2b2b2b", "stroke-width": 1.2 }, raiz);
+        }
+        if (cfg.dica) {
+          r.addEventListener("mouseenter", () => { dica.innerHTML = cfg.dica(gi, si); dica.style.display = "block"; });
+          r.addEventListener("mousemove", (ev) => {
+            const c = caixa.getBoundingClientRect();
+            dica.style.left = Math.min(ev.clientX - c.left + 14, c.width - dica.offsetWidth - 6) + "px";
+            dica.style.top = Math.max(ev.clientY - c.top - dica.offsetHeight - 10, 4) + "px";
+          });
+          r.addEventListener("mouseleave", () => { dica.style.display = "none"; });
+        }
+      });
+    });
+    if (cfg.rotuloY) texto(raiz, 14, H / 2, cfg.rotuloY, { transform: `rotate(-90 14 ${H / 2})`, "text-anchor": "middle" });
+    caixa.appendChild(raiz);
+    caixa.appendChild(dica);
+    if (ns >= 2) caixa.appendChild(legenda(cfg.series.map((s) => ({ nome: s.nome, cor: s.cor, tipo: "barra", vazado: s.vazado }))));
+  }
 
-  // ------------------------------------------------------------------------------ abas
-  function sintese() {
-    const v = D.veredito_dec016;
-    const sem = v.filter((r) => r.veredito === "sem evidência de diferença").length;
-    const ml = D.metricas.filter((r) => r.recorte === "completo" && (r.modelo === "ridge" || r.modelo === "rf"));
-    const rmin = Math.min(...ml.map((r) => r.RMSE_rel_ar)), rmax = Math.max(...ml.map((r) => r.RMSE_rel_ar));
-    const sec = D.dm.filter((r) => r.familia === "secundaria" && r.modelo_B === "ingenuo" && r.p_holm !== null && r.p_holm < 0.05 && r.delta_perda < 0);
-    const frases = [
-      sem === v.length
-        ? `Pela DEC-016, nos ${v.length} pares que comparam Ridge e Random Forest com o AR-sazonal (5 horizontes × 2 janelas), não há evidência de diferença: o ML não supera o AR-sazonal, nem o contrário.`
-        : `Pela DEC-016, ${sem} de ${v.length} pares ficaram sem evidência de diferença; ver o Placar para os demais vereditos.`,
-      `No recorte completo (alvos 2014–2025, N = 144), a razão RMSE de Ridge e Random Forest ao AR-sazonal ficou entre ${L.fmt(rmin, 3)} e ${L.fmt(rmax, 3)}.`,
-      `Com só a história do IPCA, ${sec.length} comparações secundárias mostram perda significativamente menor que a do Ingênuo (p de Holm < 0,05), todas em h ≤ ${Math.max(...sec.map((r) => r.h))}.`,
+  /** Barras horizontais (importância), com desvio-padrão como bigode. */
+  function graficoBarrasH(id, cfg) {
+    const caixa = $(id); caixa.innerHTML = "";
+    const n = cfg.rotulos.length, W = 960, alturaLinha = 22, m = { e: 120, d: 30, t: 10, b: 34 };
+    const H = m.t + m.b + n * alturaLinha;
+    const extremos = cfg.valores.map((v, i) => v + (cfg.erro ? cfg.erro[i] : 0)).concat(cfg.valores.map((v, i) => v - (cfg.erro ? cfg.erro[i] : 0)), [0]);
+    const [xmin, xmax] = escala(Math.min(...extremos), Math.max(...extremos), 0.04);
+    const x = (v) => m.e + (v - xmin) * (W - m.e - m.d) / (xmax - xmin);
+    const raiz = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": cfg.alt });
+    svg("title", {}, raiz).textContent = cfg.alt;
+    const ticks = marcas(xmin, xmax, 6);
+    const casas = Math.max(0, -Math.floor(Math.log10((ticks[1] - ticks[0]) || 1)));
+    ticks.forEach((v) => {
+      svg("line", { x1: x(v), x2: x(v), y1: m.t, y2: H - m.b, stroke: "#e8e2d4" }, raiz);
+      texto(raiz, x(v), H - m.b + 16, L.fmt(v, casas), { "text-anchor": "middle" });
+    });
+    svg("line", { x1: x(0), x2: x(0), y1: m.t, y2: H - m.b, stroke: "#7a7a75" }, raiz);
+    cfg.rotulos.forEach((r, i) => {
+      const yc = m.t + i * alturaLinha + alturaLinha / 2, v = cfg.valores[i];
+      texto(raiz, m.e - 8, yc + 4, r, { "text-anchor": "end" });
+      const b = svg("rect", { x: Math.min(x(0), x(v)), y: yc - 7, width: Math.abs(x(v) - x(0)), height: 14, fill: cfg.cor }, raiz);
+      svg("title", {}, b).textContent = `${r}: ${L.fmt(v, 5)}` + (cfg.erro ? ` (desvio-padrão ${L.fmt(cfg.erro[i], 5)})` : "");
+      if (cfg.erro) svg("line", { x1: x(v - cfg.erro[i]), x2: x(v + cfg.erro[i]), y1: yc, y2: yc, stroke: "#2b2b2b", "stroke-width": 1.2 }, raiz);
+    });
+    if (cfg.rotuloX) texto(raiz, m.e + (W - m.e - m.d) / 2, H - 4, cfg.rotuloX, { "text-anchor": "middle" });
+    caixa.appendChild(raiz);
+  }
+
+  // ================================================================================ 1. Resposta
+  function regraDec016(id) {
+    const caixa = $(id); caixa.innerHTML = "";
+    caixa.appendChild(el("p", { class: "sobre", texto: D.dec016.titulo }));
+    D.dec016.linhas.forEach((l) => caixa.appendChild(el("p", { texto: l })));
+  }
+
+  function resposta() {
+    const v = L.contarVereditos(D);
+    const ml = D.metricas.filter((r) => r.recorte === "completo" && ML.includes(r.modelo));
+    const [rmin, rmax] = L.faixa(ml.map((r) => r.RMSE_rel_ar));
+    const nH = D.horizontes.length, nJ = D.janelas.length;
+    $("frase-resposta").innerHTML = v.sem === v.total
+      ? `Com o critério fixado antes dos resultados (DEC-016), os <strong>${v.total} pares</strong> que comparam Ridge e Random Forest com o AR-sazonal (${nH} horizontes × ${nJ} janelas) têm o veredito <strong>“${esc(SEM)}”</strong>. Com só a história do IPCA, a razão RMSE desses modelos ao AR-sazonal ficou entre <strong>${f3(rmin)}</strong> e <strong>${f3(rmax)}</strong> no recorte completo.`
+      : `Pela DEC-016, ${v.sem} dos ${v.total} pares têm o veredito “${esc(SEM)}”; os demais vereditos estão na seção 6.`;
+    const cartoes = [
+      ["Alvos fora da amostra", L.fmtInt(D.alvos.length), `${L.fmtMes(D.periodos.alvos[0])} a ${L.fmtMes(D.periodos.alvos[1])}`],
+      ["Horizontes", String(nH), "h = " + D.horizontes.join(", ") + " meses"],
+      ["Modelos", String(D.modelos.length), D.modelos.map(nomeC).join(" · ")],
+      ["Janelas", String(nJ), D.janelas.map(nomeJ).join(" · ")],
     ];
-    const alvo = $("sintese-frases"); alvo.innerHTML = "";
-    frases.forEach((f) => { const p = document.createElement("p"); p.textContent = f; alvo.appendChild(p); });
-    $("nota-dec016-sintese").textContent = NOTA_DEC016;
-    opcoes($("sintese-janela"), D.janelas, (j) => NOMES_JANELA[j]);
-    const desenhar = () => {
-      const j = $("sintese-janela").value;
-      const series = D.modelos.filter((m) => m !== "ar_sazonal").map((m) => ({
-        nome: L.nomeModelo(D, m, true), cor: D.cores[m], pontos: true,
-        valores: D.horizontes.map((h) => D.metricas.find((r) => r.janela === j && r.h === h && r.recorte === "completo" && r.modelo === m).RMSE_rel_ar),
-      }));
-      graficoLinhas("grafico-sintese", D.horizontes.map((h) => "h = " + h), series,
-        { referencia: 1, nomeReferencia: "AR-sazonal (= 1,00)", rotuloY: "RMSE / RMSE do AR-sazonal", titulo: "Razão RMSE por horizonte" });
-    };
-    $("sintese-janela").onchange = desenhar; desenhar();
+    const grade = $("cartoes-resposta"); grade.innerHTML = "";
+    cartoes.forEach(([r, n, d]) => grade.appendChild(el("div", { class: "c3 cartao" }, [
+      el("p", { class: "rotulo", texto: r }), el("p", { class: "numero", texto: n }), el("p", { class: "nota", texto: d })])));
+    regraDec016("regra-dec016");
+    opcoes($("mapa-janela"), D.janelas, nomeJ);
+    opcoes($("mapa-recorte"), D.recortes, (r) => L.nomeRecorte(D, r));
+    const desenhar = () => mapaCalor($("mapa-janela").value, $("mapa-recorte").value);
+    $("mapa-janela").onchange = desenhar; $("mapa-recorte").onchange = desenhar;
+    desenhar();
   }
 
+  function mapaCalor(janela, recorte) {
+    const linhas = D.metricas.filter((r) => r.janela === janela && r.recorte === recorte);
+    const [rmin, rmax] = L.faixa(linhas.map((r) => r.RMSE_rel_ar));
+    const desvio = Math.max(Math.abs(rmin - 1), Math.abs(rmax - 1)) || 1;
+    const grade = el("div", { class: "mapa", style: `grid-template-columns: minmax(9rem, 1.4fr) repeat(${D.horizontes.length}, 1fr)` });
+    grade.appendChild(el("div", { class: "cab", texto: "Modelo \\ h" }));
+    D.horizontes.forEach((h) => grade.appendChild(el("div", { class: "cab", texto: "h = " + h })));
+    D.modelos.forEach((m) => {
+      grade.appendChild(el("div", { class: "lin", texto: nomeC(m) }));
+      D.horizontes.forEach((h) => {
+        const r = linhas.find((x) => x.h === h && x.modelo === m);
+        const c = L.corDivergente(r.RMSE_rel_ar, desvio);
+        const celula = el("div", { texto: f3(r.RMSE_rel_ar), style: `background:${c.fundo};color:${c.texto}`,
+          title: `${nomeC(m)}, h = ${h}: RMSE ${f4(r.RMSE)} (razão ${f3(r.RMSE_rel_ar)})` });
+        grade.appendChild(celula);
+      });
+    });
+    const caixa = $("mapa-calor"); caixa.innerHTML = "";
+    caixa.setAttribute("aria-label", `Mapa de calor da razão RMSE ao AR-sazonal, janela ${nomeJ(janela)}, recorte ${L.nomeRecorte(D, recorte)}`);
+    caixa.appendChild(grade);
+    const baixo = L.corDivergente(1 - desvio, desvio).fundo, alto = L.corDivergente(1 + desvio, desvio).fundo, meio = L.corDivergente(1, desvio).fundo;
+    const esc_ = $("mapa-escala"); esc_.innerHTML = "";
+    esc_.appendChild(el("span", { texto: "escala centrada em 1, simétrica até ±" + f3(desvio) + ":" }));
+    esc_.appendChild(el("span", { class: "barra", style: `background:linear-gradient(90deg, ${baixo}, ${meio}, ${alto})` }));
+    esc_.appendChild(el("span", { texto: `cinza = 1 · menor razão neste recorte ${f3(rmin)}, maior ${f3(rmax)}` }));
+    const mlLinhas = linhas.filter((r) => ML.includes(r.modelo));
+    const abaixo = mlLinhas.filter((r) => r.RMSE_rel_ar < 1).length;
+    const [a, b] = L.faixa(mlLinhas.map((r) => r.RMSE_rel_ar));
+    leitura("leitura-mapa", "O que este gráfico mostra", [
+      "Cada célula é o RMSE do modelo dividido pelo RMSE do AR-sazonal, no mesmo horizonte, janela e recorte.",
+      "Abaixo de 1 (azul-petróleo): RMSE menor que o do AR-sazonal; acima de 1 (terracota): maior. O número está sempre escrito na célula.",
+      `Ridge e Random Forest neste recorte: razões de <strong>${f3(a)}</strong> a <strong>${f3(b)}</strong>; ${abaixo} de ${mlLinhas.length} células abaixo de 1.`,
+    ], "Diferenças pontuais não são, por si, evidência de superioridade: a significância está na seção 6.");
+  }
+
+  // ================================================================================ 2. Série
   function serie() {
-    graficoLinhas("grafico-serie", D.serie.datas, [{ nome: "IPCA mensal (%)", cor: D.cor_observado, valores: D.serie.valores, espessura: 1.2 }],
-      { referencia: 0, rotuloY: "variação mensal (%)", titulo: "IPCA mensal" });
+    const desc = Object.fromEntries(D.semana10.descritivas.linhas.map((l) => [l.estatistica, l.valor]));
+    const vals = D.serie.valores, datas = D.serie.datas;
+    const iMin = vals.indexOf(Math.min(...vals)), iMax = vals.indexOf(Math.max(...vals));
+    $("frase-serie").innerHTML = `De ${L.fmtMes(datas[0])} a ${L.fmtMes(datas[datas.length - 1])} (${vals.length} meses), a inflação mensal oscilou entre <strong>${L.fmt(vals[iMin], 2)}%</strong> (${L.fmtMes(datas[iMin])}) e <strong>${L.fmt(vals[iMax], 2)}%</strong> (${L.fmtMes(datas[iMax])}), com média de <strong>${L.fmt(desc["média"], 2)}%</strong> ao mês.`;
+    const anos = datas.map((d) => d.slice(0, 4));
+    graficoLinhas("grafico-serie", {
+      rotulosX: anos, series: [{ nome: "IPCA mensal (%)", cor: D.cor_observado, valores: vals, largura: 1.6 }],
+      referencia: 0, rotuloY: "variação mensal (%)", alt: "Série mensal do IPCA, " + datas[0] + " a " + datas[datas.length - 1],
+      marcasX: (i) => datas[i].endsWith("-01") && Number(anos[i]) % 2 === 1,
+      dica: (i) => `<b>${L.fmtMes(datas[i])}</b>IPCA: ${L.fmt(vals[i], 2)}%`,
+    });
+    leitura("leitura-serie", "Números-chave (Semana 10, congelado)", [
+      `Média: <strong>${L.fmt(desc["média"], 4)}</strong> p.p.; mediana: ${L.fmt(desc["mediana"], 4)}.`,
+      `Desvio-padrão: <strong>${L.fmt(desc["desvio-padrão"], 4)}</strong>.`,
+      `Meses com variação negativa: ${L.fmt(desc["% meses < 0"], 1)}% da amostra.`,
+      `Avaliação fora da amostra do P3: alvos de ${L.fmtMes(D.periodos.alvos[0])} a ${L.fmtMes(D.periodos.alvos[1])}.`,
+    ], `Fonte das estatísticas: ${D.fontes_contexto.s10_descritivas} (coluna ${D.semana10.descritivas.coluna}).`);
+    const mm = D.semana10.media_por_mes;
+    graficoBarras("grafico-sazonal", {
+      grupos: mm.map((r) => r.mes), series: [{ nome: "média do mês", cor: "#2a78d6", valores: mm.map((r) => r.mean), erro: mm.map((r) => r.ic95) }],
+      rotuloY: "variação média (%)", alt: "Média do IPCA por mês do ano, com intervalo de 95%",
+      dica: (g) => `<b>${mm[g].mes}</b>média ${L.fmt(mm[g].mean, 4)}% · IC 95% ± ${L.fmt(mm[g].ic95, 4)} · ${mm[g].count} anos`,
+    });
+    colocar("tabela-descritivas", tabela([{ titulo: "Estatística", campo: "estatistica", texto: true },
+      { titulo: D.semana10.descritivas.coluna, campo: "valor", fmt: f4 }], D.semana10.descritivas.linhas,
+      { legenda: "Estatísticas descritivas (Semana 10, congelado)" }));
     figuras("figuras-serie", ["fig1", "fig2"]);
   }
 
-  function metodo() {
-    opcoes($("metodo-janela"), D.janelas, (j) => NOMES_JANELA[j]);
-    opcoes($("metodo-h"), D.horizontes);
-    const atualizarOrigens = () => {
-      opcoes($("metodo-origem"), D.previsoes[$("metodo-janela").value][$("metodo-h").value].origens);
-      mostrar();
-    };
-    const mostrar = () => {
-      const r = L.simularOrigem(D, $("metodo-janela").value, $("metodo-h").value, $("metodo-origem").value);
-      const linhas = [
-        { item: "Origem m(t) (último mês publicado)", valor: r.ultimo_mes_conhecido },
-        { item: "Alvo m(t) + h", valor: r.alvo },
-        { item: "Último mês-base do treino do ML, m(s) = m(t) − h", valor: r.ultimo_ms_ml },
-        { item: "Rótulo mais recente do treino, m(s) + h", valor: r.rotulo_mais_recente_ml },
-        { item: "Regra m(s) + h ≤ m(t)", valor: r.regra_respeitada ? "respeitada" : "VIOLADA" },
-      ].concat(D.modelos.map((m) => ({ item: "Tamanho do treino — " + L.nomeModelo(D, m, false), valor: r.n_treino[m] })));
-      colocar("metodo-resultado", tabela([{ titulo: "Item", campo: "item", texto: true }, { titulo: "Valor", campo: "valor" }], linhas));
-    };
-    $("metodo-janela").onchange = atualizarOrigens; $("metodo-h").onchange = atualizarOrigens; $("metodo-origem").onchange = mostrar;
-    atualizarOrigens();
-    colocar("metodo-modelos", tabela(
-      [{ titulo: "Código", campo: "codigo", texto: true }, { titulo: "Nome no artigo", campo: "nome", texto: true }, { titulo: "Descrição", campo: "desc", texto: true }],
-      D.modelos.map((m) => ({ codigo: m, nome: D.nomes[m], desc: D.descricoes[m] }))));
+  function figuras(id, chaves, comDownload) {
+    const alvo = $(id); alvo.innerHTML = "";
+    D.figuras.filter((f) => !chaves || chaves.includes(f.chave)).forEach((f) => {
+      const fig = el("figure", {}, [el("img", { src: f.arquivo, alt: f.legenda, loading: "lazy" })]);
+      const cap = el("figcaption", { texto: f.legenda + ". Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737). " });
+      if (comDownload) cap.appendChild(el("a", { href: f.arquivo, download: "", texto: "Baixar PNG" }));
+      fig.appendChild(cap);
+      alvo.appendChild(fig);
+    });
   }
 
-  function previsoes() {
-    opcoes($("prev-janela"), D.janelas, (j) => NOMES_JANELA[j]);
-    opcoes($("prev-h"), D.horizontes);
-    opcoes($("prev-modelo"), D.modelos, (m) => L.nomeModelo(D, m, false));
-    opcoes($("prev-ano"), [""].concat([...new Set(D.alvos.map((a) => a.slice(0, 4)))]), (a) => a || "todos (2014–2025)");
-    const desenhar = () => {
-      const j = $("prev-janela").value, h = $("prev-h").value, m = $("prev-modelo").value, ano = $("prev-ano").value;
-      const linhas = L.seriePrevisao(D, j, h, m, ano);
-      graficoLinhas("grafico-previsoes", linhas.map((l) => l.alvo), [
-        { nome: "Observado", cor: D.cor_observado, valores: linhas.map((l) => l.observado), pontos: !!ano },
-        { nome: L.nomeModelo(D, m, true), cor: D.cores[m], valores: linhas.map((l) => l.previsto), tracejado: true, pontos: !!ano },
-      ], { referencia: 0, rotuloY: "% ao mês", titulo: "Observado × previsto" });
-      colocar("tabela-previsoes", tabela([
-        { titulo: "Origem m(t)", campo: "origem" }, { titulo: "Alvo", campo: "alvo" },
-        { titulo: "Observado", campo: "observado", fmt: (v) => L.fmt(v, 2) }, { titulo: "Previsto", campo: "previsto", fmt: (v) => L.fmt(v, 4) },
-        { titulo: "Erro (obs. − prev.)", campo: "erro", fmt: (v) => L.fmt(v, 4) }, { titulo: "n_treino", campo: "n_treino" },
-      ], linhas));
+  // ================================================================================ 3. Como uma previsão é feita
+  function protocolo() {
+    const nOrig = D.alvos.length;
+    $("frase-protocolo").innerHTML = `Cada uma das <strong>${nOrig}</strong> previsões por horizonte é feita numa origem m(t) usando só o IPCA publicado até m(t). Um rótulo de treino com mês-base m(s) só entra se <strong>m(s) + h ≤ m(t)</strong>: nenhum dado do futuro chega ao modelo.`;
+    opcoes($("lt-h"), D.horizontes, (h) => "h = " + h);
+    opcoes($("lt-janela"), D.janelas, nomeJ);
+    const faixaO = $("lt-origem");
+    faixaO.max = String(nOrig - 1);
+    const atualizar = () => {
+      const j = $("lt-janela").value, h = Number($("lt-h").value);
+      const origens = D.previsoes[j][String(h)].origens;
+      const i = Number(faixaO.value);
+      const o = origens[i];
+      $("lt-origem-texto").textContent = "m(t) = " + L.fmtMes(o);
+      faixaO.setAttribute("aria-valuetext", L.fmtMes(o));
+      linhaDoTempo(j, h, o);
+      parametrosOrigem(j, h, i);
     };
-    ["prev-janela", "prev-h", "prev-modelo", "prev-ano"].forEach((id) => { $(id).onchange = desenhar; });
+    $("lt-h").onchange = atualizar; $("lt-janela").onchange = atualizar; faixaO.oninput = atualizar;
+    $("lt-anterior").onclick = () => { faixaO.value = String(Math.max(0, Number(faixaO.value) - 1)); atualizar(); };
+    $("lt-proxima").onclick = () => { faixaO.value = String(Math.min(nOrig - 1, Number(faixaO.value) + 1)); atualizar(); };
+    atualizar();
+    colocar("tabela-especificacoes", tabela([
+      { titulo: "Modelo (Seção 6.4)", campo: (r) => D.nomes[r.modelo], texto: true },
+      { titulo: "O que é", campo: (r) => D.descricoes[r.modelo], texto: true },
+      { titulo: "Estimação", campo: "estimacao", texto: true },
+      { titulo: "Previsão", campo: "previsao", texto: true },
+      { titulo: "Escolha de especificação / hiperparâmetros", campo: "selecao", texto: true },
+    ], D.especificacoes));
+    const p = D.protocolo;
+    $("nota-validacao").textContent = `Validação interna do ML (DEC-014): ${p.n_dobras} dobras temporais com blocos de ${p.tamanho_validacao} meses e um intervalo de h − 1 meses descartados entre sub-treino e validação; primeiro sub-treino com pelo menos ${p.min_subtreino} linhas. Janela deslizante: ${p.w_deslizante} meses de dados por origem (DEC-019). Fonte das regras: constantes de src/imecd (protocolo.py, ml.py e econometria.py).`;
+  }
+
+  function linhaDoTempo(janela, h, origem) {
+    const t = L.janelaTreino(D, janela, h, origem);
+    const ini = D.periodos.serie[0], fim = D.periodos.serie[1];
+    const W = 960, H = 300, m = { e: 210, d: 20, t: 26, b: 40 };
+    const i0 = L.indiceMes(ini), i1 = L.indiceMes(fim);
+    const x = (mes) => m.e + (L.indiceMes(mes) - i0) * (W - m.e - m.d) / (i1 - i0 + 1);
+    const larg = (a, b) => x(L.somarMeses(b, 1)) - x(a);
+    const raiz = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
+      "aria-label": `Linha do tempo: origem ${origem}, alvo ${t.alvo}, h = ${h}, janela ${nomeJ(janela)}` });
+    svg("title", {}, raiz).textContent = "O que se conhece em cada origem m(t)";
+    // futuro desconhecido
+    svg("rect", { x: x(L.somarMeses(origem, 1)), y: m.t - 8, width: larg(L.somarMeses(origem, 1), fim), height: H - m.t - m.b + 8,
+      fill: "#efe9dc" }, raiz);
+    texto(raiz, x(L.somarMeses(origem, 1)) + 6, m.t + 4, "depois de m(t): desconhecido", { "font-size": "12" });
+    const faixas = [
+      ["IPCA publicado até m(t)", ini, origem, D.cor_observado, ""],
+      [`Econometria: ${t.n_econ} meses`, t.econ[0], t.econ[1], D.cores.ar_sazonal, ""],
+      [`ML: meses-base m(s) (${t.n_ml} linhas)`, t.ml_base[0], t.ml_base[1], D.cores.ridge, ""],
+      ["ML: rótulos em m(s) + h", t.ml_rotulos[0], t.ml_rotulos[1], D.cores.rf, "6 3"],
+    ];
+    faixas.forEach(([rot, a, b, cor, traco], k) => {
+      const yy = m.t + 28 + k * 48;
+      texto(raiz, m.e - 10, yy + 5, rot, { "text-anchor": "end", "font-size": "13", fill: "#2b2b2b" });
+      svg("rect", { x: x(a), y: yy - 9, width: larg(a, b), height: 18, fill: cor, opacity: traco ? 0.55 : 0.85, stroke: cor,
+        "stroke-dasharray": traco, rx: 2 }, raiz);
+      texto(raiz, x(a), yy + 24, L.fmtMes(a), { "font-size": "11" });
+      texto(raiz, x(L.somarMeses(b, 1)), yy + 24, L.fmtMes(b), { "font-size": "11", "text-anchor": "end" });
+    });
+    // origem e alvo
+    svg("line", { x1: x(L.somarMeses(origem, 1)), x2: x(L.somarMeses(origem, 1)), y1: m.t - 8, y2: H - m.b, stroke: "#b5532f", "stroke-width": 2 }, raiz);
+    texto(raiz, x(L.somarMeses(origem, 1)) - 4, H - m.b + 16, "m(t) = " + L.fmtMes(origem), { "text-anchor": "end", fill: "#b5532f", "font-weight": "600" });
+    const xa = x(t.alvo) + larg(t.alvo, t.alvo) / 2;
+    svg("circle", { cx: xa, cy: H - m.b - 6, r: 6, fill: "#fffdf8", stroke: "#b5532f", "stroke-width": 2.5 }, raiz);
+    texto(raiz, xa + 8, H - m.b + 16, "alvo " + L.fmtMes(t.alvo), { fill: "#b5532f", "font-weight": "600" });
+    // eixo de anos
+    for (let a = Number(ini.slice(0, 4)); a <= Number(fim.slice(0, 4)); a += 4) {
+      const mes = a + "-01";
+      texto(raiz, x(mes), H - 4, String(a), { "text-anchor": "middle", "font-size": "11" });
+    }
+    colocar("linha-do-tempo", raiz);
+    leitura("leitura-origem", "Nesta origem", [
+      `Origem <strong>m(t) = ${L.fmtMes(origem)}</strong>; alvo <strong>${L.fmtMes(t.alvo)}</strong> (h = ${h}; ${t.meses_ate_alvo} ${t.meses_ate_alvo === 1 ? "mês" : "meses"} à frente).`,
+      `ML (Ridge e Random Forest): <strong>${t.n_ml}</strong> linhas de treino, meses-base de ${L.fmtMes(t.ml_base[0])} a ${L.fmtMes(t.ml_base[1])}; o rótulo mais recente é ${L.fmtMes(t.ml_rotulos[1])} = m(t).`,
+      `Econometria (AR-sazonal e SARIMA): <strong>${t.n_econ}</strong> meses, de ${L.fmtMes(t.econ[0])} a ${L.fmtMes(t.econ[1])}.`,
+      `Validação interna: ${t.gap_validacao} ${t.gap_validacao === 1 ? "mês descartado" : "meses descartados"} (h − 1) entre o sub-treino e cada bloco de validação.`,
+      `Regra m(s) + h ≤ m(t): <strong>${t.regra_respeitada ? "respeitada" : "VIOLADA"}</strong>.`,
+    ]);
+  }
+
+  function legivelParametros(json) {
+    let p;
+    try { p = JSON.parse(json); } catch (e) { return json; }
+    const partes = Object.entries(p).map(([k, v]) => {
+      if (typeof v === "number") return `${k} = ${L.fmt(v, Number.isInteger(v) ? 0 : 3)}`;
+      if (typeof v === "boolean") return `${k} = ${v ? "sim" : "não"}`;
+      if (Array.isArray(v)) return `${k} = (${v.join(",")})`;
+      return `${k} = ${v}`;
+    });
+    return partes.length ? partes.join("; ") : "sem parâmetros";
+  }
+
+  function parametrosOrigem(janela, h, i) {
+    const bloco = D.previsoes[janela][String(h)];
+    colocar("tabela-parametros-origem", tabela([
+      { titulo: "Modelo", campo: (m) => D.nomes[m], texto: true },
+      { titulo: "Tamanho do treino", campo: (m) => bloco.modelos[m].n_treino[i] },
+      { titulo: "Escolhas nesta origem (gravadas em e3_previsoes.csv)", campo: (m) => legivelParametros(bloco.modelos[m].parametros[i]), texto: true },
+    ], D.modelos));
+  }
+
+  // ================================================================================ 4. Previsões
+  function previsoes() {
+    opcoes($("prev-h"), D.horizontes, (h) => "h = " + h);
+    opcoes($("prev-janela"), D.janelas, nomeJ);
+    const grupo = $("prev-modelos");
+    [...grupo.querySelectorAll("label")].forEach((l) => l.remove());
+    const padrao = ["ar_sazonal", "ridge", "rf"];
+    D.modelos.forEach((m) => {
+      const cb = el("input", { type: "checkbox", value: m });
+      cb.checked = padrao.includes(m);
+      const lab = el("label", {}, [cb, el("span", { class: "marcador", style: `background:${D.cores[m]}` }), nomeC(m)]);
+      grupo.appendChild(lab);
+    });
+    const desenhar = () => {
+      const h = Number($("prev-h").value), j = $("prev-janela").value;
+      let sel = [...grupo.querySelectorAll("input:checked")].map((c) => c.value);
+      if (!sel.length) sel = ["ar_sazonal"];
+      const dados = Object.fromEntries(sel.map((m) => [m, L.seriePrevisao(D, j, h, m)]));
+      const alvos = D.alvos;
+      const marcaX = (i) => alvos[i].endsWith("-01");
+      const rotX = alvos.map((a) => a.slice(0, 4));
+      const dica = (i) => `<b>${L.fmtMes(alvos[i])}</b>observado ${L.fmt(D.observado[i], 2)}%` +
+        sel.map((m) => `<br><span style="color:${D.cores[m]}">■</span> ${esc(nomeC(m))}: previsto ${L.fmt(dados[m][i].previsto, 3)} · erro ${L.fmt(dados[m][i].erro, 3)}`).join("");
+      graficoLinhas("grafico-previsoes", {
+        rotulosX: rotX, marcasX: marcaX, rotuloY: "% ao mês", dica: dica, referencia: 0,
+        alt: `Observado e previsto, h = ${h}, janela ${nomeJ(j)}`,
+        series: [{ nome: "Observado", cor: D.cor_observado, valores: D.observado, largura: 2.2 }]
+          .concat(sel.map((m) => ({ nome: nomeC(m), cor: D.cores[m], valores: dados[m].map((l) => l.previsto), traco: TRACO[m] }))),
+      });
+      graficoLinhas("grafico-erros", {
+        rotulosX: rotX, marcasX: marcaX, rotuloY: "erro (obs. − prev.)", dica: dica, referencia: 0, altura: 240,
+        alt: `Erro de previsão ao longo do tempo, h = ${h}, janela ${nomeJ(j)}`,
+        series: sel.map((m) => ({ nome: nomeC(m), cor: D.cores[m], valores: dados[m].map((l) => l.erro), traco: TRACO[m] })),
+      });
+      let pior = { v: 0 };
+      sel.forEach((m) => dados[m].forEach((l, i) => { if (Math.abs(l.erro) > Math.abs(pior.v)) pior = { v: l.erro, m: m, i: i }; }));
+      $("frase-previsoes").innerHTML = `Previsões de <strong>${alvos.length}</strong> meses-alvo com h = ${h} na janela ${nomeJ(j)}. Entre os modelos marcados, o maior erro absoluto foi em <strong>${L.fmtMes(alvos[pior.i])}</strong> (${esc(nomeC(pior.m))}: ${L.fmt(pior.v, 3)} p.p.).`;
+      leitura("leitura-previsoes", "Números-chave (recorte completo)", sel.map((m) =>
+        `<span style="color:${D.cores[m]}">■</span> ${esc(nomeC(m))}: RMSE <strong>${f4(L.metrica(D, j, h, "completo", m, "RMSE"))}</strong>, MAE ${f4(L.metrica(D, j, h, "completo", m, "MAE"))}, viés ${f4(L.metrica(D, j, h, "completo", m, "vies"))}`),
+        "Erro = observado − previsto: positivo quando o modelo previu abaixo do que aconteceu.");
+      const linhas = alvos.map((a, i) => Object.assign({ alvo: a, origem: D.previsoes[j][String(h)].origens[i], observado: D.observado[i] },
+        ...sel.map((m) => ({ ["p_" + m]: dados[m][i].previsto, ["e_" + m]: dados[m][i].erro }))));
+      colocar("tabela-previsoes", tabela([{ titulo: "Origem m(t)", campo: "origem" }, { titulo: "Alvo", campo: "alvo" },
+        { titulo: "Observado", campo: "observado", fmt: (v) => L.fmt(v, 2) }].concat(sel.flatMap((m) => [
+        { titulo: nomeC(m) + " — previsto", campo: "p_" + m, fmt: f4 }, { titulo: nomeC(m) + " — erro", campo: "e_" + m, fmt: f4 }])), linhas));
+    };
+    ["prev-h", "prev-janela"].forEach((id) => { $(id).onchange = desenhar; });
+    grupo.onchange = desenhar;
     desenhar();
   }
 
+  // ================================================================================ 5. Placar
   function placar() {
-    $("nota-dec016-placar").textContent = NOTA_DEC016;
-    opcoes($("placar-janela"), D.janelas, (j) => NOMES_JANELA[j]);
-    opcoes($("placar-h"), D.horizontes);
-    opcoes($("placar-recorte"), D.recortes);
+    opcoes($("placar-h"), D.horizontes, (h) => "h = " + h);
+    opcoes($("placar-janela"), D.janelas, nomeJ);
+    opcoes($("placar-recorte"), D.recortes, (r) => L.nomeRecorte(D, r));
     const desenhar = () => {
-      const j = $("placar-janela").value, h = $("placar-h").value, rec = $("placar-recorte").value;
+      const h = Number($("placar-h").value), j = $("placar-janela").value, rec = $("placar-recorte").value;
+      const linhas = L.linhasPlacar(D, j, h, rec);
+      const diverge = (l) => (l.RMSE_rel_ar - 1) * (l.MAE_rel_ar - 1) < 0;
       colocar("tabela-placar", tabela([
         { titulo: "Modelo (Seção 6.4)", campo: "nome", texto: true }, { titulo: "N", campo: "N" },
-        { titulo: "MAE (p.p.)", campo: "MAE", fmt: (v) => L.fmt(v, 4) }, { titulo: "RMSE (p.p.)", campo: "RMSE", fmt: (v) => L.fmt(v, 4) },
-        { titulo: "Viés (obs. − prev.)", campo: "vies", fmt: (v) => L.fmt(v, 4) },
-        { titulo: "RMSE / AR-sazonal", campo: "RMSE_rel_ar", fmt: (v) => L.fmt(v, 3) }, { titulo: "MAE / AR-sazonal", campo: "MAE_rel_ar", fmt: (v) => L.fmt(v, 3) },
-      ], L.linhasPlacar(D, j, h, rec)));
-      colocar("tabela-veredito", tabela([
-        { titulo: "Modelo", campo: (r) => L.nomeModelo(D, r.modelo, false), texto: true },
-        { titulo: "RMSE / AR-sazonal", campo: "RMSE_rel_ar", fmt: (v) => L.fmt(v, 3) }, { titulo: "MAE / AR-sazonal", campo: "MAE_rel_ar", fmt: (v) => L.fmt(v, 3) },
-        { titulo: "p de Holm", campo: "p_holm", fmt: (v) => L.fmt(v, 3, true) },
-        { titulo: "Veredito DEC-016", campo: (r) => L.vereditoDec016(D, j, h, r.modelo), texto: true,
-          classe: (r) => (L.vereditoDec016(D, j, h, r.modelo) === "sem evidência de diferença" ? "sem-evidencia" : "") },
-      ], D.veredito_dec016.filter((r) => r.janela === j && r.h === Number(h))));
-      colocar("tabela-dm", tabela([
-        { titulo: "Modelo A", campo: "nome_A", texto: true }, { titulo: "Modelo B", campo: "nome_B", texto: true },
-        { titulo: "Δ perda (e²_A − e²_B)", campo: "delta_perda", fmt: (v) => L.fmt(v, 4) }, { titulo: "DM-HLN", campo: "dm_hln", fmt: (v) => L.fmt(v, 3) },
-        { titulo: "p principal", campo: "p_principal", fmt: (v) => L.fmt(v, 3, true) }, { titulo: "p de Holm", campo: "p_holm", fmt: (v) => L.fmt(v, 3, true) },
-        { titulo: "p Bartlett (h − 1)", campo: "p_bartlett_hm1", fmt: (v) => L.fmt(v, 3, true) }, { titulo: "p Newey-West (4)", campo: "p_nw4", fmt: (v) => L.fmt(v, 3, true) },
-        { titulo: "p perda absoluta", campo: "p_perda_absoluta", fmt: (v) => L.fmt(v, 3, true) },
-        { titulo: "fallback", campo: (r) => (r.variancia_fallback ? "sim" : "não") },
-      ], L.linhasDM(D, j, h, $("placar-familia").value)));
+        { titulo: "MAE (p.p.)", campo: "MAE", fmt: f4 }, { titulo: "RMSE (p.p.)", campo: "RMSE", fmt: f4 },
+        { titulo: "RMSE / AR-sazonal", campo: "RMSE_rel_ar", fmt: f3 }, { titulo: "MAE / AR-sazonal", campo: "MAE_rel_ar", fmt: f3 },
+        { titulo: "Viés (obs. − prev.)", campo: "vies", fmt: f4 },
+        { titulo: "MAE e RMSE", campo: (l) => (l.codigo === "ar_sazonal" ? "referência" : diverge(l) ? "divergem: relatar os dois" : "mesma direção"), texto: true },
+      ], linhas, { legenda: `Janela ${nomeJ(j)}, h = ${h}, recorte ${L.nomeRecorte(D, rec)}`, destaque: (l) => ML.includes(l.codigo) }));
+      const ml = linhas.filter((l) => ML.includes(l.codigo));
+      $("frase-placar").innerHTML = `Neste recorte, a razão RMSE ao AR-sazonal é <strong>${f3(ml[0].RMSE_rel_ar)}</strong> na Ridge e <strong>${f3(ml[1].RMSE_rel_ar)}</strong> no Random Forest` +
+        (ml.some(diverge) ? "; em pelo menos um deles MAE e RMSE apontam em direções opostas, e as duas métricas são relatadas sem eleger vencedor." : ".") +
+        " Diferenças pontuais não bastam: a seção 6 diz se são significativas.";
+      graficoLinhas("grafico-rmse-h", {
+        rotulosX: D.horizontes.map((x) => "h = " + x), pontos: true, rotuloY: "RMSE (p.p.)",
+        alt: `RMSE por horizonte, janela ${nomeJ(j)}, recorte ${L.nomeRecorte(D, rec)}`,
+        series: D.modelos.map((m) => ({ nome: nomeC(m), cor: D.cores[m], traco: TRACO[m],
+          valores: D.horizontes.map((x) => L.metrica(D, j, x, rec, m, "RMSE")) })),
+        dica: (i) => `<b>h = ${D.horizontes[i]}</b>` + D.modelos.map((m) => `<span style="color:${D.cores[m]}">■</span> ${esc(nomeC(m))}: ${f4(L.metrica(D, j, D.horizontes[i], rec, m, "RMSE"))}`).join("<br>"),
+      });
+      const porH = D.horizontes.map((x) => L.faixa(ML.map((m) => L.metrica(D, j, x, rec, m, "RMSE_rel_ar"))));
+      leitura("leitura-placar", "O que este gráfico mostra", [
+        "RMSE de cada modelo por horizonte, na janela e no recorte escolhidos (um único eixo, em p.p.).",
+        "Razão RMSE de Ridge e Random Forest ao AR-sazonal por h: " + D.horizontes.map((x, k) => `h = ${x}: ${f3(porH[k][0])}–${f3(porH[k][1])}`).join("; ") + ".",
+      ], "Fonte: results/tables/e3_t01_metricas.csv.");
     };
-    ["placar-janela", "placar-h", "placar-recorte", "placar-familia"].forEach((id) => { $(id).onchange = desenhar; });
+    ["placar-h", "placar-janela", "placar-recorte"].forEach((id) => { $(id).onchange = desenhar; });
     desenhar();
   }
 
-  function robustez() {
-    const comp = (j, h, m) => D.metricas.find((r) => r.janela === j && r.h === h && r.recorte === "completo" && r.modelo === m);
-    colocar("tabela-janelas", tabela(
-      [{ titulo: "Modelo", campo: "nome", texto: true }].concat(D.horizontes.flatMap((h) => [
-        { titulo: `h = ${h} exp.`, campo: (l) => comp("expansiva", h, l.m).RMSE, fmt: (v) => L.fmt(v, 4) },
-        { titulo: `h = ${h} desl.`, campo: (l) => comp("deslizante96", h, l.m).RMSE, fmt: (v) => L.fmt(v, 4) },
-      ])), D.modelos.map((m) => ({ m: m, nome: L.nomeModelo(D, m, true) }))));
-
-    opcoes($("vies-janela"), D.janelas, (j) => NOMES_JANELA[j]); opcoes($("vies-h"), D.horizontes);
-    const vies = () => {
-      const j = $("vies-janela").value, h = Number($("vies-h").value);
-      const linhas = D.recortes.map((rec) => {
-        const l = { recorte: rec };
-        D.modelos.forEach((m) => { l[m] = D.vies_regime.find((r) => r.janela === j && r.h === h && r.recorte === rec && r.modelo === m).vies; });
-        return l;
-      });
-      colocar("tabela-vies", tabela([{ titulo: "Recorte", campo: "recorte", texto: true }].concat(
-        D.modelos.map((m) => ({ titulo: L.nomeModelo(D, m, true), campo: m, fmt: (v) => L.fmt(v, 3) }))), linhas));
+  // ================================================================================ 6. Significância
+  function significancia() {
+    regraDec016("regra-dec016-b");
+    const v = L.contarVereditos(D);
+    const prim = D.dm.filter((r) => r.familia === "primaria");
+    const [pmin, pmax] = L.faixa(prim.map((r) => r.p_holm));
+    $("frase-significancia").innerHTML = `Nos <strong>${v.total}</strong> pares da família primária, o p-valor do DM principal ajustado por Holm ficou entre <strong>${f3(pmin)}</strong> e <strong>${f3(pmax)}</strong>` +
+      (v.sem === v.total ? `: em todos, o veredito literal da DEC-016 é “${esc(SEM)}”.` : `; ${v.sem} pares têm o veredito “${esc(SEM)}”.`);
+    const ver = (r) => D.veredito_dec016.find((x) => x.janela === r.janela && x.h === r.h && x.modelo === r.modelo_A);
+    colocar("tabela-primaria", tabela([
+      { titulo: "Janela", campo: (r) => nomeJ(r.janela), texto: true }, { titulo: "h", campo: "h" },
+      { titulo: "Modelo", campo: (r) => nomeC(r.modelo_A), texto: true },
+      { titulo: "RMSE / AR-sazonal", campo: (r) => ver(r).RMSE_rel_ar, fmt: f3 }, { titulo: "MAE / AR-sazonal", campo: (r) => ver(r).MAE_rel_ar, fmt: f3 },
+      { titulo: "Δ perda (e²ML − e²AR)", campo: "delta_perda", fmt: f4 }, { titulo: "DM-HLN", campo: "dm_hln", fmt: f3 },
+      { titulo: "p principal", campo: "p_principal", fmt: fp }, { titulo: "p de Holm", campo: "p_holm", fmt: fp },
+      { titulo: "Veredito (DEC-016)", campo: (r) => L.vereditoDec016(D, r.janela, r.h, r.modelo_A), texto: true,
+        classe: (r) => (L.vereditoDec016(D, r.janela, r.h, r.modelo_A) === SEM ? "sem-evidencia" : "") },
+      { titulo: "MAE e RMSE", campo: (r) => (ver(r).mae_rmse_divergem ? "divergem: relatar os dois" : "mesma direção"), texto: true },
+    ], prim, { legenda: "Família primária, recorte completo (Holm dentro de cada janela e horizonte)" }));
+    opcoes($("sec-janela"), D.janelas, nomeJ);
+    opcoes($("sec-h"), D.horizontes, (h) => "h = " + h);
+    const sec = () => {
+      const j = $("sec-janela").value, h = Number($("sec-h").value);
+      colocar("tabela-secundaria", tabela([
+        { titulo: "Modelo A", campo: "nome_A", texto: true }, { titulo: "Modelo B", campo: "nome_B", texto: true },
+        { titulo: "Δ perda (e²A − e²B)", campo: "delta_perda", fmt: f4 }, { titulo: "p principal", campo: "p_principal", fmt: fp },
+        { titulo: "p de Holm", campo: "p_holm", fmt: fp },
+        { titulo: "Leitura", texto: true, campo: (r) => (r.p_holm === null ? "não aplicável (previsões idênticas; DEC-018)"
+          : r.p_holm < NIVEL ? (r.delta_perda < 0 ? `perda de ${r.nome_A} menor que a de ${r.nome_B} (p de Holm < ${L.fmt(NIVEL, 2)})`
+            : `perda de ${r.nome_A} maior que a de ${r.nome_B} (p de Holm < ${L.fmt(NIVEL, 2)})`) : SEM) },
+      ], L.linhasDM(D, j, h, "secundaria"), { legenda: `Família secundária: janela ${nomeJ(j)}, h = ${h}` }));
     };
-    $("vies-janela").onchange = vies; $("vies-h").onchange = vies; vies();
+    $("sec-janela").onchange = sec; $("sec-h").onchange = sec; sec();
+    colocar("tabela-sensibilidades", tabela([
+      { titulo: "Janela", campo: (r) => nomeJ(r.janela), texto: true }, { titulo: "h", campo: "h" },
+      { titulo: "Modelo", campo: (r) => nomeC(r.modelo_A), texto: true },
+      { titulo: "p principal", campo: "p_principal", fmt: fp }, { titulo: "p Bartlett (h − 1)", campo: "p_bartlett_hm1", fmt: fp },
+      { titulo: "p Newey-West", campo: "p_nw4", fmt: fp }, { titulo: "p perda absoluta", campo: "p_perda_absoluta", fmt: fp },
+      { titulo: "Fallback de variância", campo: (r) => (r.variancia_fallback ? "sim" : "não") },
+    ], prim, { destaque: (r) => r.p_perda_absoluta !== null && r.p_perda_absoluta < NIVEL }));
+    const casos = L.casosPerdaAbsoluta(D);
+    const nota = $("nota-sensibilidade"); nota.innerHTML = "";
+    nota.appendChild(el("p", { texto: "As sensibilidades mudam o estimador da variância (Bartlett com h − 1 defasagens, Newey-West) ou a perda (absoluta, ligada ao MAE). Pela DEC-016, só o DM principal com Holm decide o veredito." }));
+    casos.forEach((r) => nota.appendChild(el("p", { html:
+      `<strong>Caso destacado:</strong> janela ${nomeJ(r.janela)}, h = ${r.h}, ${esc(nomeC(r.modelo_A))} × AR-sazonal: p da perda absoluta = <strong>${fp(r.p_perda_absoluta)}</strong> (abaixo de ${L.fmt(NIVEL, 2)}), enquanto o DM principal com Holm dá ${fp(r.p_holm)}. O veredito continua “${esc(r.veredito)}”: a perda absoluta é só sensibilidade, e o valor extremo vem do estimador de variância sem ponderação usado nesse teste, não de uma mudança no critério.` })));
+  }
 
-    opcoes($("diag-janela"), D.janelas, (j) => NOMES_JANELA[j]); opcoes($("diag-h"), D.horizontes);
-    const colunar = (c, i) => Object.fromEntries(Object.keys(c).map((k) => [k, c[k][i]]));
-    const linhasDe = (c, j, h, o) => c.janela.map((_, i) => i).filter((i) => c.janela[i] === j && c.h[i] === h && (!o || c.origem_m_t[i] === o)).map((i) => colunar(c, i));
-    const atualizarOrigens = () => {
+  // ================================================================================ 7. Diagnósticos
+  function diagnosticos() {
+    $("frase-diagnosticos").textContent = "Estes diagnósticos descrevem padrões dos erros e dos modelos ajustados. Nenhum deles estabelece causa nem muda o veredito da DEC-016.";
+    opcoes($("diag-janela"), D.janelas, nomeJ);
+    opcoes($("diag-h"), D.horizontes, (h) => "h = " + h);
+    const atributos = D.coef_ridge.atributos;
+    opcoes($("coef-atributo"), atributos, null, atributos[0]);
+    const desenhar = () => {
       const j = $("diag-janela").value, h = Number($("diag-h").value);
-      opcoes($("diag-origem"), [...new Set(linhasDe(D.coef_ridge, j, h).map((r) => r.origem_m_t))]);
-      diag();
+      vies(j, h); extrapolacao(j); coeficientes(j, h);
+      const origens = Object.keys(D.importancia_rf.dados[j][String(h)]);
+      const atual = $("imp-origem").value;
+      opcoes($("imp-origem"), origens, L.fmtMes, origens.includes(atual) ? atual : origens[0]);
+      importancia(j, h, $("imp-origem").value);
     };
-    const diag = () => {
-      const j = $("diag-janela").value, h = Number($("diag-h").value), o = $("diag-origem").value;
-      const coef = linhasDe(D.coef_ridge, j, h, o);
-      const imp = linhasDe(D.importancia_rf, j, h, o).sort((a, b) => b.importancia_media - a.importancia_media);
-      colocar("tabela-coef", tabela([{ titulo: `Ridge (α = ${coef.length ? L.fmt(coef[0].alpha, 3) : "—"}): atributo`, campo: "atributo", texto: true },
-        { titulo: "coef. padronizado", campo: "coeficiente_padronizado", fmt: (v) => L.fmt(v, 4) }], coef));
-      colocar("tabela-imp", tabela([{ titulo: "Random Forest (treino): atributo", campo: "atributo", texto: true },
-        { titulo: "aumento do EQM (média)", campo: "importancia_media", fmt: (v) => L.fmt(v, 5) },
-        { titulo: "desvio-padrão", campo: "importancia_dp", fmt: (v) => L.fmt(v, 5) }], imp));
-    };
-    $("diag-janela").onchange = atualizarOrigens; $("diag-h").onchange = atualizarOrigens; $("diag-origem").onchange = diag;
-    atualizarOrigens();
-
-    colocar("tabela-extrap", tabela([
-      { titulo: "Janela", campo: "janela", texto: true }, { titulo: "h", campo: "h" },
-      { titulo: "Modelo", campo: (r) => L.nomeModelo(D, r.modelo, true), texto: true },
-      { titulo: "Fora do intervalo?", campo: (r) => (r.fora_intervalo_treino ? "fora" : "dentro") },
-      { titulo: "N", campo: "N" }, { titulo: "RMSE", campo: "RMSE", fmt: (v) => L.fmt(v, 4) },
-      { titulo: "RMSE / AR-sazonal", campo: "RMSE_rel_ar", fmt: (v) => L.fmt(v, 3) }, { titulo: "Viés", campo: "vies", fmt: (v) => L.fmt(v, 3) },
-    ], D.extrapolacao_rf.filter((r) => r.modelo === "rf" || r.modelo === "ar_sazonal")));
-
+    $("diag-janela").onchange = desenhar; $("diag-h").onchange = desenhar;
+    $("coef-atributo").onchange = () => coeficientes($("diag-janela").value, Number($("diag-h").value));
+    $("imp-origem").onchange = () => importancia($("diag-janela").value, Number($("diag-h").value), $("imp-origem").value);
+    desenhar();
+    const t07 = D.ar_amostra_ml;
     colocar("tabela-t07", tabela([
-      { titulo: "Recorte", campo: "recorte", texto: true },
-      { titulo: "Modelo", campo: (r) => (r.modelo in D.nomes ? L.nomeModelo(D, r.modelo, true) : "AR-sazonal desde 2005-12"), texto: true },
-      { titulo: "RMSE", campo: "RMSE", fmt: (v) => L.fmt(v, 4) }, { titulo: "p de Holm", campo: "p_holm", fmt: (v) => L.fmt(v, 3, true) },
-    ], D.ar_amostra_ml.filter((r) => r.recorte === "completo")));
-    colocar("tabela-ancora", tabela([
-      { titulo: "Âncora h = 1 (2013–2025): modelo", campo: (r) => L.nomeModelo(D, r.modelo, true), texto: true },
-      { titulo: "N", campo: "N" }, { titulo: "MAE", campo: "MAE", fmt: (v) => L.fmt(v, 4) }, { titulo: "RMSE", campo: "RMSE", fmt: (v) => L.fmt(v, 4) },
-    ], D.ancora_metricas));
-    figuras("figuras-robustez", ["fig3", "fig4", "fig5", "fig6"]);
+      { titulo: "Recorte", campo: (r) => L.nomeRecorte(D, r.recorte), texto: true },
+      { titulo: "Modelo", campo: (r) => (r.modelo in D.nomes ? nomeC(r.modelo) : "AR-sazonal desde " + L.fmtMes(D.protocolo.primeira_linha_ml)), texto: true },
+      { titulo: "N", campo: "N" }, { titulo: "MAE", campo: "MAE", fmt: f4 }, { titulo: "RMSE", campo: "RMSE", fmt: f4 },
+      { titulo: "RMSE / AR desde o início do ML", campo: "RMSE_rel_ar_ml", fmt: f3 }, { titulo: "p de Holm", campo: "p_holm", fmt: fp },
+    ], t07.filter((r) => r.recorte === "completo"), { legenda: `Janela ${nomeJ(t07[0].janela)}, h = ${t07[0].h} (e3_t07, sensibilidade opcional)` }));
+    colocar("tabela-log-sarima", tabela([
+      { titulo: "Protocolo", campo: "protocolo" }, { titulo: "Janela", campo: (r) => nomeJ(r.janela), texto: true }, { titulo: "h", campo: "h" },
+      { titulo: "Fallbacks", campo: "n_fallbacks" }, { titulo: "Ajustes sem convergência", campo: "n_nao_convergidas" },
+      { titulo: "Avisos de convergência", campo: "n_avisos_convergencia" },
+    ], D.log_sarima));
   }
 
-  function fontes() {
-    const linhas = Object.entries(D.fontes).map(([nome, caminho]) => ({ nome: nome, caminho: caminho }));
-    const caixa = document.createElement("div");
-    caixa.appendChild(tabela([{ titulo: "Fonte", campo: "nome", texto: true }, { titulo: "Arquivo no repositório", campo: "caminho", texto: true }], linhas));
-    caixa.appendChild(tabela([{ titulo: "Arquivo congelado", campo: "arq", texto: true }, { titulo: "SHA-256", campo: "hash", texto: true }],
-      Object.entries(D.sha256).map(([arq, hash]) => ({ arq: arq, hash: hash }))));
-    colocar("fontes-conteudo", caixa);
+  function vies(j, h) {
+    const recs = D.recortes.filter((r) => r !== "completo" && r !== "sem_2020_2022");
+    const mods = ["ar_sazonal", "sarima", "ridge", "rf"];
+    const val = (rec, m) => D.vies_regime.find((r) => r.janela === j && r.h === h && r.recorte === rec && r.modelo === m).vies;
+    graficoLinhas("grafico-vies", {
+      rotulosX: recs.map((r) => L.nomeRecorte(D, r)), pontos: true, referencia: 0, rotuloY: "viés (p.p.)",
+      alt: `Viés por regime, janela ${nomeJ(j)}, h = ${h}`,
+      series: mods.map((m) => ({ nome: nomeC(m), cor: D.cores[m], traco: TRACO[m], valores: recs.map((r) => val(r, m)) })),
+      dica: (i) => `<b>${L.nomeRecorte(D, recs[i])}</b>` + mods.map((m) => `<span style="color:${D.cores[m]}">■</span> ${esc(nomeC(m))}: ${f4(val(recs[i], m))}`).join("<br>"),
+    });
+    const sinais = recs.map((r) => { const s = mods.map((m) => Math.sign(val(r, m))); return s.every((x) => x === s[0]) ? (s[0] > 0 ? "positivo" : "negativo") : "misto"; });
+    let maior = { v: 0 };
+    recs.forEach((r) => mods.forEach((m) => { const x = val(r, m); if (Math.abs(x) > Math.abs(maior.v)) maior = { v: x, r: r, m: m }; }));
+    leitura("leitura-vies", "Leitura", [
+      "Viés = média de observado − previsto: positivo quando os modelos subestimaram a inflação no período.",
+      "Sinal comum aos " + mods.length + " modelos por triênio: " + recs.map((r, k) => `${L.nomeRecorte(D, r)}: ${sinais[k]}`).join("; ") + ".",
+      `Maior viés absoluto: ${f4(maior.v)} p.p. (${esc(nomeC(maior.m))}, ${L.nomeRecorte(D, maior.r)}).`,
+    ], "Fonte: results/tables/e3_t03_vies_regime.csv. Descreve o erro médio por regime; não identifica a causa.");
   }
 
+  function extrapolacao(j) {
+    const t = D.extrapolacao_rf.filter((r) => r.janela === j);
+    const v = (h, m, fora, campo) => { const r = t.find((x) => x.h === h && x.modelo === m && x.fora_intervalo_treino === fora); return r ? r[campo] : null; };
+    graficoBarras("grafico-extrap", {
+      grupos: D.horizontes.map((h) => "h = " + h), subrotulos: D.horizontes.map((h) => `fora: ${v(h, "rf", true, "N")} meses`),
+      rotuloY: "RMSE (p.p.)", alt: `RMSE dentro e fora do intervalo do treino, janela ${nomeJ(j)}`,
+      series: [
+        { nome: "AR-sazonal, dentro", cor: D.cores.ar_sazonal, valores: D.horizontes.map((h) => v(h, "ar_sazonal", false, "RMSE")) },
+        { nome: "Random Forest, dentro", cor: D.cores.rf, valores: D.horizontes.map((h) => v(h, "rf", false, "RMSE")) },
+        { nome: "AR-sazonal, fora (hachurado)", cor: D.cores.ar_sazonal, vazado: true, valores: D.horizontes.map((h) => v(h, "ar_sazonal", true, "RMSE")) },
+        { nome: "Random Forest, fora (hachurado)", cor: D.cores.rf, vazado: true, valores: D.horizontes.map((h) => v(h, "rf", true, "RMSE")) },
+      ],
+      dica: (g, s) => { const h = D.horizontes[g], fora = s >= 2, m = s % 2 ? "rf" : "ar_sazonal";
+        return `<b>h = ${h}, ${fora ? "fora" : "dentro"} do intervalo</b>${esc(nomeC(m))}: RMSE ${f4(v(h, m, fora, "RMSE"))} · N = ${v(h, m, fora, "N")}`; },
+    });
+    const [fa, fb] = L.faixa(D.horizontes.map((h) => v(h, "rf", true, "RMSE_rel_ar")));
+    const [da, db] = L.faixa(D.horizontes.map((h) => v(h, "rf", false, "RMSE_rel_ar")));
+    const [na, nb] = L.faixa(D.horizontes.map((h) => v(h, "rf", true, "N")));
+    leitura("leitura-extrap", "Leitura", [
+      `"Fora" = mês em que o observado saiu do intervalo [mín., máx.] dos rótulos de treino do ML naquela origem: ${na} a ${nb} de ${D.alvos.length} meses por horizonte.`,
+      `RMSE do Random Forest ÷ RMSE do AR-sazonal: <strong>${f3(fa)}</strong> a <strong>${f3(fb)}</strong> fora do intervalo; ${f3(da)} a ${f3(db)} dentro.`,
+      "Compatível com a dificuldade de árvores em prever fora do intervalo visto no treino, mas é descritivo: poucos meses e nenhum teste formal.",
+    ], "Fonte: results/tables/e3_t06_extrapolacao_rf.csv.");
+  }
+
+  function coeficientes(j, h) {
+    const blocos = D.coef_ridge.dados[j][String(h)];
+    const origens = Object.keys(blocos);
+    const atr = $("coef-atributo").value, k = D.coef_ridge.atributos.indexOf(atr);
+    const vals = origens.map((o) => blocos[o].coeficiente_padronizado[k]);
+    graficoLinhas("grafico-coef", {
+      rotulosX: origens.map((o) => o.slice(0, 4)), pontos: true, referencia: 0, rotuloY: "coeficiente padronizado",
+      alt: `Coeficiente padronizado da Ridge para ${atr}, janela ${nomeJ(j)}, h = ${h}`,
+      series: [{ nome: "Ridge — " + atr, cor: D.cores.ridge, valores: vals }],
+      dica: (i) => `<b>origem ${L.fmtMes(origens[i])}</b>${esc(atr)}: ${f4(vals[i])}<br>α = ${fc(blocos[origens[i]].alpha)} · treino ${blocos[origens[i]].n_treino} linhas`,
+    });
+    const [amin, amax] = L.faixa(origens.map((o) => blocos[o].alpha));
+    const pos = vals.filter((x) => x > 0).length;
+    leitura("leitura-coef", "Leitura", [
+      `${esc(atr)}: coeficiente positivo em <strong>${pos}</strong> de ${vals.length} origens de janeiro.`,
+      `α escolhido pela validação interna nessas origens: de ${fc(amin)} a ${fc(amax)}.`,
+      "Coeficientes padronizados descrevem o ajuste no treino de cada origem; não são efeitos causais.",
+    ], "Fonte: results/tables/e3_t04_coef_ridge.csv.");
+  }
+
+  function importancia(j, h, origem) {
+    const reg = D.importancia_rf.dados[j][String(h)][origem];
+    const ordem = D.importancia_rf.atributos.map((a, i) => i).sort((a, b) => reg.importancia_media[b] - reg.importancia_media[a]);
+    graficoBarrasH("grafico-importancia", {
+      rotulos: ordem.map((i) => D.importancia_rf.atributos[i]), valores: ordem.map((i) => reg.importancia_media[i]),
+      erro: ordem.map((i) => reg.importancia_dp[i]), cor: D.cores.rf, rotuloX: "aumento do EQM no treino ao embaralhar o atributo (p.p.²)",
+      alt: `Importância por permutação do Random Forest, janela ${nomeJ(j)}, h = ${h}, origem ${origem}`,
+    });
+    leitura("leitura-importancia", "Leitura", [
+      "Mais importantes nesta origem: " + ordem.slice(0, 3).map((i) => `<strong>${esc(D.importancia_rf.atributos[i])}</strong> (${L.fmt(reg.importancia_media[i], 4)})`).join(", ") + ".",
+      `Calculada só no treino da origem (${reg.n_treino} linhas; ${reg.n_estimators} árvores; ${reg.n_repeats} permutações por atributo), nunca no mês de teste.`,
+      "É importância dentro do treino, não poder preditivo fora da amostra.",
+    ], "Fonte: results/tables/e3_t05_importancia_rf.csv.");
+  }
+
+  // ================================================================================ 8. Âncora
+  function ancora() {
+    const c = L.compararAncora(D);
+    const hA = D.ancora_metricas[0].h;
+    const iguais = c.linhas.every((l) => f4(l.mae_p3) === f4(l.mae_s10) && f4(l.rmse_p3) === f4(l.rmse_s10));
+    $("frase-ancora").innerHTML = `A âncora repete h = ${hA} com alvos de ${L.fmtMes(D.periodos.ancora[0])} a ${L.fmtMes(D.periodos.ancora[1])} (N = ${D.ancora_n}), o desenho da Semana 10. ` +
+      (iguais ? `Nos ${c.linhas.length} modelos comuns, MAE e RMSE da âncora <strong>coincidem</strong> com os da Semana 10 nas casas decimais publicadas.`
+        : `Nos ${c.linhas.length} modelos comuns, a maior diferença absoluta de MAE ou RMSE é ${L.fmt(c.maior_diferenca, 5)} p.p.`) +
+      ` ${esc(D.semana10.rotulo)}.`;
+    const linhas = D.modelos.map((m) => {
+      const p3 = D.ancora_metricas.find((x) => x.modelo === m);
+      const s10 = c.linhas.find((l) => l.codigo === m);
+      return { m: m, mae: p3.MAE, rmse: p3.RMSE, mae10: s10 ? s10.mae_s10 : null, rmse10: s10 ? s10.rmse_s10 : null,
+        igual: s10 ? (f4(p3.MAE) === f4(s10.mae_s10) && f4(p3.RMSE) === f4(s10.rmse_s10) ? "sim" : "não") : "modelo novo no P3" };
+    });
+    colocar("tabela-ancora-metricas", tabela([
+      { titulo: "Modelo", campo: (l) => D.nomes[l.m], texto: true },
+      { titulo: "MAE — âncora P3", campo: "mae", fmt: f4 }, { titulo: "MAE — Semana 10", campo: "mae10", fmt: f4 },
+      { titulo: "RMSE — âncora P3", campo: "rmse", fmt: f4 }, { titulo: "RMSE — Semana 10", campo: "rmse10", fmt: f4 },
+      { titulo: "Iguais nas casas publicadas?", campo: "igual", texto: true },
+    ], linhas, { legenda: "Fontes: results/tables/e3_t01_ancora_h1.csv e " + D.fontes_contexto.s10_metricas }));
+    const codigo = (nome) => ({ "Ingênuo": "ingenuo", "ARIMA": "ar_sazonal", "Ridge": "ridge", "Random Forest": "rf" }[nome]);
+    const dmLinhas = D.ancora_dm.map((r) => {
+      const s = D.semana10.dm.find((x) => codigo(x["modelo A"]) === r.modelo_A && codigo(x["modelo B"]) === r.modelo_B);
+      return Object.assign({}, r, { p10: s ? s["p-valor (bilateral)"] : null });
+    });
+    colocar("tabela-ancora-dm", tabela([
+      { titulo: "Família", campo: (r) => NOMES_FAMILIA[r.familia], texto: true },
+      { titulo: "Modelo A", campo: (r) => nomeC(r.modelo_A), texto: true }, { titulo: "Modelo B", campo: (r) => nomeC(r.modelo_B), texto: true },
+      { titulo: "p principal — âncora P3", campo: "p_principal", fmt: fp4 }, { titulo: "p — Semana 10", campo: "p10", fmt: fp4 },
+      { titulo: "p de Holm — âncora P3", campo: "p_holm", fmt: fp4 },
+      { titulo: "p Bartlett — âncora", campo: "p_bartlett_hm1", fmt: fp4 }, { titulo: "p Newey-West — âncora", campo: "p_nw4", fmt: fp4 },
+    ], dmLinhas, { legenda: "Fontes: results/tables/e3_t02_ancora_h1.csv e " + D.fontes_contexto.s10_dm }));
+    leitura("leitura-ancora", "Por que a âncora existe e o que muda em relação à Semana 10", [
+      "A âncora usa os mesmos alvos e a mesma validação interna da Semana 10, para mostrar que o código novo reproduz a Etapa 2; o resultado principal do P3 usa alvos comuns a todos os horizontes.",
+      "Entram modelos que não existiam na Semana 10 (Média de 12 meses, Sazonal e SARIMA) e, por isso, as famílias de comparação e o ajuste de Holm têm mais pares.",
+      "As sensibilidades do DM no P3 usam o divisor T nas autocovariâncias (DEC-018); a Semana 10 usou T − k. O DM principal em h = " + hA + " não depende disso; as colunas de sensibilidade podem diferir.",
+    ]);
+  }
+
+  // ================================================================================ 9 e 10
   function extensao() { $("aviso-extensao").textContent = D.aviso_extensao; }
 
-  // Abas; o endereço com #nome-da-aba (ex.: index.html#placar) abre a aba diretamente.
-  function abas() {
-    const ativar = (nome) => {
-      const existe = document.querySelector(`#abas button[data-aba="${nome}"]`);
-      if (!existe) return;
-      document.querySelectorAll("#abas button").forEach((x) => x.classList.toggle("ativa", x.dataset.aba === nome));
-      document.querySelectorAll(".aba").forEach((s) => s.classList.toggle("ativa", s.id === "aba-" + nome));
-    };
-    document.querySelectorAll("#abas button").forEach((b) => {
-      b.onclick = () => { ativar(b.dataset.aba); history.replaceState(null, "", "#" + b.dataset.aba); };
-    });
-    if (location.hash) ativar(location.hash.slice(1));
+  function reprodutibilidade() {
+    const nFontes = Object.keys(D.fontes).length + Object.keys(D.fontes_contexto).length;
+    $("frase-reprodutibilidade").innerHTML = `Todos os números deste caderno vêm de <strong>${nFontes}</strong> arquivos do repositório, lidos por <code>scripts/exportar_painel.py</code>, que confere os hashes da base e compara cada tabela com o CSV de origem antes de gravar <code>dados.js</code>.`;
+    $("comandos-readme").textContent = D.comandos_readme.join("\n");
+    colocar("tabela-sha", tabela([{ titulo: "Arquivo", campo: "arq", texto: true }, { titulo: "SHA-256", campo: "hash", texto: true }],
+      Object.entries(D.sha256).map(([arq, hash]) => ({ arq: arq, hash: hash }))));
+    colocar("tabela-decs", tabela([{ titulo: "DEC", campo: "id" }, { titulo: "Data", campo: "data" }, { titulo: "Tema", campo: "tema", texto: true }], D.decs));
+    figuras("figuras-download", null, true);
+    const ul = el("ul");
+    D.referencias_metodo.forEach((r) => ul.appendChild(el("li", { html: `<strong>${esc(r.referencia)}</strong>: ${esc(r.uso)}.` })));
+    colocar("lista-referencias", ul);
+    $("lista-referencias").appendChild(el("p", { class: "nota", texto: "Estudos da literatura comparada ainda com células NÃO VERIFICADAS ficam fora do painel até a conferência na fonte (WP-12)." }));
+    colocar("tabela-ia", tabela([{ titulo: "Ferramenta", campo: "ferramenta", texto: true }, { titulo: "Registros", campo: "registros" },
+      { titulo: "Pacotes de trabalho", campo: (r) => r.wps.join("; "), texto: true }], D.uso_ia,
+      { legenda: "Lido de docs/registro_uso_ia.md" }));
+    colocar("tabela-fontes", tabela([{ titulo: "Uso", campo: "uso", texto: true }, { titulo: "Arquivo", campo: "arq", texto: true }],
+      Object.entries(D.fontes).map(([k, v]) => ({ uso: "Etapa 3 / base: " + k, arq: v }))
+        .concat(Object.entries(D.fontes_contexto).map(([k, v]) => ({ uso: "Contexto: " + k, arq: v })))));
   }
 
-  abas(); sintese(); serie(); metodo(); previsoes(); placar(); robustez(); fontes(); extensao();
+  // ================================================================================ navegação e modos
+  function navegacao() {
+    const links = [...document.querySelectorAll("#lateral nav a")];
+    const ativar = () => {
+      const alvo = (location.hash || "#resposta").slice(1);
+      const existe = document.getElementById(alvo) && document.getElementById(alvo).classList.contains("secao");
+      const id = existe ? alvo : "resposta";
+      document.querySelectorAll(".secao").forEach((s) => s.classList.toggle("ativa", s.id === id));
+      links.forEach((a) => { if (a.getAttribute("href") === "#" + id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+      document.body.classList.remove("menu-aberto");
+      $("abrir-menu").setAttribute("aria-expanded", "false");
+    };
+    window.addEventListener("hashchange", () => { ativar(); $("conteudo").focus({ preventScroll: true }); window.scrollTo(0, 0); });
+    ativar();
+    $("abrir-menu").onclick = () => {
+      const aberto = document.body.classList.toggle("menu-aberto");
+      $("abrir-menu").setAttribute("aria-expanded", String(aberto));
+    };
+    const alternar = () => {
+      const ligado = document.body.classList.toggle("apresentacao");
+      $("botao-apresentacao").setAttribute("aria-pressed", String(ligado));
+    };
+    $("botao-apresentacao").onclick = alternar;
+    document.addEventListener("keydown", (ev) => {
+      const tag = (ev.target.tagName || "").toLowerCase();
+      if ((ev.key === "p" || ev.key === "P") && !["input", "select", "textarea"].includes(tag) && !ev.ctrlKey && !ev.metaKey) alternar();
+      if (ev.key === "Escape") document.body.classList.remove("menu-aberto");
+    });
+  }
+
+  navegacao();
+  resposta(); serie(); protocolo(); previsoes(); placar(); significancia(); diagnosticos(); ancora(); extensao(); reprodutibilidade();
 })();

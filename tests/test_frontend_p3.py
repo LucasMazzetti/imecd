@@ -128,30 +128,30 @@ def test_veredito_exportado_e_o_da_dec016(fontes_dados) -> None:
 
 
 def test_javascript_nao_decide_superioridade() -> None:
-    """A lógica JS não contém regra de decisão; "supera" só aparece na nota literal da DEC-016 e na frase condicionada aos vereditos."""
+    """A lógica JS não contém regra de decisão: o critério da DEC-016 e os vereditos vêm prontos de ``dados.js`` (painel v3)."""
     logica = (DOCS / "caderno_logica.js").read_text(encoding="utf-8")
     assert "supera" not in logica and "0.05" not in logica
     interface = (DOCS / "caderno.js").read_text(encoding="utf-8")
-    nota = re.search(r"const NOTA_DEC016 = (.*?);\n", interface, re.DOTALL)
-    assert nota and "somente se a razão RMSE < 1" in nota.group(1) and "sem evidência de diferença" in nota.group(1)
-    resto = interface.replace(nota.group(0), "")
-    for trecho in re.findall(r"[^\n]*supera[^\n]*", resto):
-        assert "o ML não supera o AR-sazonal, nem o contrário" in trecho, trecho
-    assert "sem === v.length" in interface  # a frase de "nem o contrário" só aparece se todos os vereditos forem "sem evidência"
+    assert "supera" not in interface and "0.05" not in interface
+    assert "D.dec016.linhas" in interface and "D.dec016.nivel" in interface
+    # a frase de resposta só fala em "sem evidência" para todos quando a contagem dos vereditos exportados confirma
+    assert "v.sem === v.total" in interface
 
 
 # ============================================================================ página
-def test_pagina_estatica_offline_com_abas_da_secao_10_2() -> None:
-    """``index.html`` carrega só arquivos locais e tem as 8 abas da Seção 10.2, na ordem."""
+def test_pagina_estatica_offline_com_navegacao_v3() -> None:
+    """``index.html`` carrega só arquivos locais e tem as 10 seções do painel v3 (que substituem as 8 abas da Seção 10.2)."""
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     assert re.findall(r'<script src="([^"]+)"', html) == ["dados.js", "caderno_logica.js", "caderno.js"]
     assert "http://" not in html and "https://" not in html
     for js in ("caderno.js", "caderno_logica.js"):
         urls = re.findall(r"https?://[^\s\"']+", (DOCS / js).read_text(encoding="utf-8"))
         assert set(urls) <= {"http://www.w3.org/2000/svg"}, urls
-    abas = re.findall(r'<button data-aba="\w+"[^>]*>([^<]+)</button>', html)
-    assert abas == ["Síntese", "Série do IPCA", "Método e origens", "Previsões", "Placar", "Robustez (Etapa 3)",
-                    "Fontes e reprodução", "Extensão exploratória"]
+    nav = html.split("<nav>", 1)[1].split("</nav>", 1)[0]
+    assert re.findall(r'<a href="#[\w-]+">([^<]+)</a>', nav) == [
+        "Resposta", "A série do IPCA", "Como uma previsão é feita", "Previsões", "Placar",
+        "As diferenças são significativas?", "Diagnósticos", "Âncora e histórico", "Extensão: território e renda",
+        "Reprodutibilidade e fontes"]
 
 
 def test_aviso_da_extensao_igual_a_secao_10_4(exp) -> None:

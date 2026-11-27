@@ -1,11 +1,13 @@
-// Caderno do IPCA v2 — lógica pura (sem DOM), testada por tests/test_frontend_p3.py via Node.
-// Regras: só reexibe os números de window.DADOS_CADERNO (gerado de results/ por
-// scripts/exportar_painel.py); não recalcula modelos, métricas nem testes; o veredito da
-// DEC-016 vem pronto dos dados e nunca é inferido aqui.
+// Caderno do IPCA v3 — lógica pura (sem DOM), testada via Node (tests/test_frontend_p3.py e tests/test_painel_v3.py).
+// Regras: só reexibe e organiza os números de window.DADOS_CADERNO (gerado de results/ por
+// scripts/exportar_painel.py); não recalcula modelos, métricas nem testes; o veredito da DEC-016
+// vem pronto dos dados e nunca é inferido aqui.
 (function (raiz) {
   "use strict";
 
-  /** Formata um número com vírgula decimal e sinal de menos tipográfico (pt-BR); p-valores < 0,001 em notação científica se ``cientifico``. */
+  const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+  /** Formata um número com vírgula decimal e sinal de menos tipográfico (pt-BR); notação científica opcional para p < 0,001. */
   function fmt(x, casas, cientifico) {
     if (x === null || x === undefined || Number.isNaN(x)) return "—";
     if (casas === undefined) casas = 4;
@@ -15,11 +17,27 @@
     return x.toFixed(casas).replace(".", ",").replace(/-/g, "−");
   }
 
+  /** Inteiro com separador de milhar pt-BR. */
+  function fmtInt(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  }
+
+  /** "2022-07" → "jul/2022". */
+  function fmtMes(aaaamm) {
+    const [a, m] = aaaamm.split("-").map(Number);
+    return MESES[m - 1] + "/" + a;
+  }
+
   /** Nome do modelo pela Seção 6.4 (forma completa ou curta). */
   function nomeModelo(dados, codigo, curto) {
     const tabela = curto ? dados.nomes_curtos : dados.nomes;
     if (!(codigo in tabela)) throw new Error("Modelo fora da Seção 6.4: " + codigo);
     return tabela[codigo];
+  }
+
+  /** Nome de exibição de um recorte (ex.: "sem_2020_2022" → "sem 2020–2022"). */
+  function nomeRecorte(dados, recorte) {
+    return (dados.nomes_recortes && dados.nomes_recortes[recorte]) || recorte;
   }
 
   /** Linhas do placar (MAE, RMSE, viés e razões) de um (janela, h, recorte), na ordem da Seção 6.4. */
@@ -36,6 +54,13 @@
     });
   }
 
+  /** Métrica de um (janela, h, recorte, modelo). */
+  function metrica(dados, janela, h, recorte, modelo, campo) {
+    const r = dados.metricas.find((x) => x.janela === janela && x.h === Number(h) && x.recorte === recorte && x.modelo === modelo);
+    if (!r) throw new Error("Métrica ausente: " + [janela, h, recorte, modelo].join("/"));
+    return r[campo];
+  }
+
   /** Veredito literal da DEC-016 (texto exportado) para ridge ou rf × AR-sazonal; nunca calculado no navegador. */
   function vereditoDec016(dados, janela, h, modelo) {
     const v = dados.veredito_dec016.find(
@@ -43,6 +68,19 @@
     );
     if (!v) throw new Error("Sem veredito exportado para " + janela + "/" + h + "/" + modelo);
     return v.veredito;
+  }
+
+  /** Contagem dos vereditos exportados: total, quantos são "sem evidência de diferença" e a contagem por texto. */
+  function contarVereditos(dados) {
+    const porTexto = {};
+    dados.veredito_dec016.forEach((r) => { porTexto[r.veredito] = (porTexto[r.veredito] || 0) + 1; });
+    return { total: dados.veredito_dec016.length, sem: porTexto[dados.dec016.sem_evidencia] || 0, porTexto: porTexto };
+  }
+
+  /** [mínimo, máximo] de uma lista de números (ignora nulos). */
+  function faixa(valores) {
+    const v = valores.filter((x) => x !== null && x !== undefined && !Number.isNaN(x));
+    return [Math.min(...v), Math.max(...v)];
   }
 
   /** Comparações DM de uma família em (janela, h), com nomes da Seção 6.4. */
@@ -53,6 +91,14 @@
         nome_A: nomeModelo(dados, r.modelo_A, true),
         nome_B: nomeModelo(dados, r.modelo_B, true),
       }));
+  }
+
+  /** Casos da família primária em que a perda absoluta fica abaixo do nível, mas o veredito da DEC-016 não muda. */
+  function casosPerdaAbsoluta(dados) {
+    const nivel = dados.dec016.nivel;
+    return dados.dm
+      .filter((r) => r.familia === "primaria" && r.p_perda_absoluta !== null && r.p_perda_absoluta < nivel)
+      .map((r) => Object.assign({}, r, { veredito: vereditoDec016(dados, r.janela, r.h, r.modelo_A) }));
   }
 
   /** Série observado × previsto de um modelo em (janela, h), opcionalmente restrita a um ano do alvo. */
@@ -66,10 +112,15 @@
     return ano ? linhas.filter((l) => l.alvo.startsWith(String(ano))) : linhas;
   }
 
+  /** Índice contínuo de um mês "AAAA-MM" (ano × 12 + mês − 1). */
+  function indiceMes(aaaamm) {
+    const [a, m] = aaaamm.split("-").map(Number);
+    return a * 12 + (m - 1);
+  }
+
   /** Soma (ou subtrai) meses a uma data "AAAA-MM". */
   function somarMeses(aaaamm, k) {
-    const [a, m] = aaaamm.split("-").map(Number);
-    const total = a * 12 + (m - 1) + k;
+    const total = indiceMes(aaaamm) + k;
     return String(Math.floor(total / 12)) + "-" + String((total % 12) + 1).padStart(2, "0");
   }
 
@@ -84,11 +135,54 @@
     return {
       origem: origem, alvo: dados.alvos[i], ultimo_mes_conhecido: origem,
       ultimo_ms_ml: ultimoMs, rotulo_mais_recente_ml: somarMeses(ultimoMs, Number(h)),
-      regra_respeitada: somarMeses(ultimoMs, Number(h)) <= origem, n_treino: treino,
+      regra_respeitada: somarMeses(ultimoMs, Number(h)) <= origem, n_treino: treino, indice: i,
     };
   }
 
-  const api = { fmt, nomeModelo, linhasPlacar, vereditoDec016, linhasDM, seriePrevisao, somarMeses, simularOrigem };
+  /** Intervalos da linha do tempo de uma origem: meses-base e rótulos do ML, amostra da econometria e lacuna até o alvo.
+
+   Tudo é derivado do tamanho de treino gravado (n_treino) e da regra m(s) + h ≤ m(t): o ML usa
+   meses-base de (m(t) − h − n + 1) a (m(t) − h), cujos rótulos vão até m(t); a econometria usa
+   os n meses publicados até m(t).
+   */
+  function janelaTreino(dados, janela, h, origem) {
+    const s = simularOrigem(dados, janela, h, origem);
+    const nMl = s.n_treino.ridge, nEcon = s.n_treino.ar_sazonal;
+    const fimBase = s.ultimo_ms_ml;
+    return {
+      origem: origem, alvo: s.alvo, h: Number(h), gap_validacao: Number(h) - 1,
+      ml_base: [somarMeses(fimBase, -(nMl - 1)), fimBase], ml_rotulos: [somarMeses(fimBase, -(nMl - 1) + Number(h)), origem],
+      econ: [somarMeses(origem, -(nEcon - 1)), origem], n_ml: nMl, n_econ: nEcon,
+      meses_ate_alvo: indiceMes(s.alvo) - indiceMes(origem), regra_respeitada: s.regra_respeitada,
+    };
+  }
+
+  /** Cor de fundo e de texto de uma razão numa escala divergente centrada em 1 (cinza no 1; azul-petróleo abaixo, terracota acima). */
+  function corDivergente(valor, desvioMax) {
+    const neutro = [230, 226, 216], abaixo = [38, 110, 120], acima = [181, 83, 47];
+    const t = Math.max(-1, Math.min(1, (valor - 1) / (desvioMax || 1)));
+    const alvo = t < 0 ? abaixo : acima;
+    const a = Math.abs(t);
+    const rgb = neutro.map((c, k) => Math.round(c + (alvo[k] - c) * a));
+    const luz = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+    return { fundo: "rgb(" + rgb.join(",") + ")", texto: luz < 0.55 ? "#ffffff" : "#2b2b2b" };
+  }
+
+  /** Âncora do P3 × Semana 10 nos modelos comuns: MAE e RMSE dos dois lados e a maior diferença absoluta. */
+  function compararAncora(dados) {
+    const linhas = dados.semana10.metricas.filter((r) => r.codigo).map((r) => {
+      const p3 = dados.ancora_metricas.find((x) => x.modelo === r.codigo);
+      return { codigo: r.codigo, mae_p3: p3.MAE, mae_s10: r["MAE (p.p.)"], rmse_p3: p3.RMSE, rmse_s10: r["RMSE (p.p.)"] };
+    });
+    const difs = linhas.flatMap((l) => [Math.abs(l.mae_p3 - l.mae_s10), Math.abs(l.rmse_p3 - l.rmse_s10)]);
+    return { linhas: linhas, maior_diferenca: Math.max(...difs) };
+  }
+
+  const api = {
+    MESES, fmt, fmtInt, fmtMes, nomeModelo, nomeRecorte, linhasPlacar, metrica, vereditoDec016, contarVereditos, faixa,
+    linhasDM, casosPerdaAbsoluta, seriePrevisao, indiceMes, somarMeses, simularOrigem, janelaTreino, corDivergente,
+    compararAncora,
+  };
   raiz.CadernoLogica = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
