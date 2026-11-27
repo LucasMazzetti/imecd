@@ -102,6 +102,27 @@ cuja integridade é conferida por SHA-256 em cada execução. A Figura 1 mostra 
 média móvel e o desvio-padrão móvel de 12 meses; a Figura 2, o padrão sazonal e as funções
 de autocorrelação. As estatísticas descritivas (Tabela 1) são as da Semana 10 (`t01`).
 
+**Tabela 1 — Estatísticas descritivas da variação mensal do IPCA (%).**
+
+<!-- TAB1_DESC -->
+| Estatística | 2005–2025 | Treino inicial 2005–2012 | Avaliação 2013–2025 | 2013–2016 | 2017–2019 | 2020–2022 | 2023–2025 |
+|---|---|---|---|---|---|---|---|
+| N | 252 | 96 | 156 | 48 | 36 | 36 | 36 |
+| média | 0,4487 | 0,4247 | 0,4635 | 0,5896 | 0,3008 | 0,5481 | 0,3736 |
+| mediana | 0,4300 | 0,4350 | 0,4250 | 0,5500 | 0,2850 | 0,6050 | 0,3550 |
+| desvio-padrão | 0,3304 | 0,2226 | 0,3819 | 0,3202 | 0,3040 | 0,5242 | 0,2763 |
+| mín. | −0,6800 | −0,2100 | −0,6800 | 0,0100 | −0,2300 | −0,6800 | −0,1100 |
+| Q1 | 0,2400 | 0,2750 | 0,2400 | 0,3650 | 0,1375 | 0,2500 | 0,2250 |
+| Q3 | 0,6025 | 0,5625 | 0,6750 | 0,7825 | 0,4225 | 0,9000 | 0,5225 |
+| máx. | 1,6200 | 0,8700 | 1,6200 | 1,3200 | 1,2600 | 1,6200 | 1,3100 |
+| assimetria | 0,3364 | −0,1311 | 0,2925 | 0,4442 | 1,2713 | −0,4171 | 1,0671 |
+| curtose (excesso) | 1,1331 | −0,1891 | 0,5149 | −0,1438 | 3,1394 | −0,0455 | 2,6635 |
+| % meses < 0 | 5,5556 | 2,0833 | 7,6923 | 0,0000 | 11,1111 | 13,8889 | 8,3333 |
+| Jarque-Bera (p) | 0,0002 | 0,7792 | 0,1686 | 0,4477 | 0,0001 | 0,6009 | 0,0014 |
+<!-- /TAB1_DESC -->
+
+Fonte: `results/semana10/t01_estatisticas_descritivas.csv` (Semana 10, congelado).
+
 - Figura 1 — Série e volatilidade (`results/figures/fig1_serie_volatilidade.png`).
 - Figura 2 — Sazonalidade, ACF e PACF (`results/figures/fig2_sazonalidade_acf_pacf.png`).
 

@@ -186,5 +186,7 @@ def test_inserir_tabelas_exige_marcador_unico(tmp_path: Path) -> None:
     (tmp_path / "article").mkdir()
     shutil.copy(RASCUNHO, tmp_path / "article" / "rascunho_etapa3.md")
     shutil.copytree(TAB, tmp_path / "results" / "tables")
-    assert script.main(tmp_path) == 0
+    (tmp_path / "results" / "semana10").mkdir()
+    shutil.copy(RAIZ / "results" / "semana10" / "t01_estatisticas_descritivas.csv", tmp_path / "results" / "semana10")
+    assert script.main(tmp_path, informar=lambda *_: None) == 0
     assert (tmp_path / "article" / "rascunho_etapa3.md").read_bytes() == RASCUNHO.read_bytes()

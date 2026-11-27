@@ -6,3 +6,6 @@ __pycache__/
 
 # cache do executor da Etapa 3 (recalculável; ver scripts/rodar_etapa3.py)
 results/predictions/.cache_p3/
+
+# Prévia de paginação do artigo (scripts/paginar_artigo.py)
+article/build/
