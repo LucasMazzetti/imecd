@@ -665,7 +665,7 @@
     leitura("leitura-vies", "Leitura", [
       "Viés = média de observado − previsto: positivo quando os modelos subestimaram a inflação no período.",
       "Sinal comum aos " + mods.length + " modelos por triênio: " + recs.map((r, k) => `${L.nomeRecorte(D, r)}: ${sinais[k]}`).join("; ") + ".",
-      `Maior viés absoluto: ${f4(maior.v)} p.p. (${esc(nomeC(maior.m))}, ${L.nomeRecorte(D, maior.r)}).`,
+      `Viés de maior magnitude: ${f4(maior.v)} p.p. (${esc(nomeC(maior.m))}, ${L.nomeRecorte(D, maior.r)}).`,
     ], "Fonte: results/tables/e3_t03_vies_regime.csv. Descreve o erro médio por regime; não identifica a causa.");
   }
 

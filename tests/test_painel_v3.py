@@ -137,6 +137,12 @@ def test_nota_de_sensibilidade_cita_a_dec016_completa(dados) -> None:
         assert parte in texto, parte
 
 
+def test_rotulo_do_vies_com_sinal() -> None:
+    """O destaque de viés mostra o valor com sinal, então o rótulo fala em magnitude, não em "viés absoluto"."""
+    js = (DOCS / "caderno.js").read_text(encoding="utf-8")
+    assert "Viés de maior magnitude:" in js and "Maior viés absoluto" not in js
+
+
 TERMOS_PROIBIDOS = ("bonferroni", "robustez v6", "cinco dobras", "chatgpt.site")
 DOCS_HISTORICOS = ("plano_conclusao_imecd.md", "diario_decisoes.md")
 DOCS_TEXTO = sorted(p.relative_to(DOCS).as_posix() for p in DOCS.rglob("*")
