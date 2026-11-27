@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Caderno do IPCA v2 — Etapa 3 (protocolo P3)</title>
+  <link rel="stylesheet" href="caderno.css">
+</head>
+<body>
+  <header class="topo">
+    <h1>Caderno do IPCA v2</h1>
+    <p class="subtitulo">Previsão da inflação mensal brasileira fora da amostra: machine learning × modelos tradicionais,
+      com informação univariada (Etapa 3, protocolo P3). Todos os números vêm dos CSVs de <code>results/</code>.</p>
+    <nav id="abas" aria-label="Abas do caderno">
+      <button data-aba="sintese" class="ativa">Síntese</button>
+      <button data-aba="serie">Série do IPCA</button>
+      <button data-aba="metodo">Método e origens</button>
+      <button data-aba="previsoes">Previsões</button>
+      <button data-aba="placar">Placar</button>
+      <button data-aba="robustez">Robustez (Etapa 3)</button>
+      <button data-aba="fontes">Fontes e reprodução</button>
+      <button data-aba="extensao">Extensão exploratória</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="aba-sintese" class="aba ativa">
+      <h2>Síntese</h2>
+      <blockquote class="pergunta">Modelos de machine learning conseguem prever a inflação mensal brasileira com maior
+        precisão do que modelos estatísticos tradicionais, quando avaliados fora da amostra?</blockquote>
+      <div id="sintese-frases"></div>
+      <div class="nota-dec016" id="nota-dec016-sintese"></div>
+      <h3>Razão RMSE / AR-sazonal por horizonte (recorte completo, alvos 2014–2025)</h3>
+      <div class="controles"><label>Janela <select id="sintese-janela"></select></label></div>
+      <div id="grafico-sintese" class="grafico"></div>
+    </section>
+
+    <section id="aba-serie" class="aba">
+      <h2>Série do IPCA (2005–2025, 252 meses)</h2>
+      <div id="grafico-serie" class="grafico"></div>
+      <div id="figuras-serie" class="figuras"></div>
+    </section>
+
+    <section id="aba-metodo" class="aba">
+      <h2>Método e origens: simulador m(t)</h2>
+      <p>Na origem m(t) só se conhece o IPCA publicado até m(t). O treino do ML usa linhas m(s) com
+        <strong>m(s) + h ≤ m(t)</strong>: o rótulo mais recente do treino é o próprio m(t) (DEC-014).
+        Os tamanhos de treino abaixo são os gravados em <code>e3_previsoes.csv</code> (coluna <code>n_treino</code>).</p>
+      <div class="controles">
+        <label>Janela <select id="metodo-janela"></select></label>
+        <label>h <select id="metodo-h"></select></label>
+        <label>Origem m(t) <select id="metodo-origem"></select></label>
+      </div>
+      <div id="metodo-resultado"></div>
+      <h3>Modelos (nomenclatura da Seção 6.4)</h3>
+      <div id="metodo-modelos"></div>
+    </section>
+
+    <section id="aba-previsoes" class="aba">
+      <h2>Previsões: observado × previsto</h2>
+      <div class="controles">
+        <label>Janela <select id="prev-janela"></select></label>
+        <label>h <select id="prev-h"></select></label>
+        <label>Modelo <select id="prev-modelo"></select></label>
+        <label>Ano do alvo <select id="prev-ano"></select></label>
+      </div>
+      <div id="grafico-previsoes" class="grafico"></div>
+      <div id="tabela-previsoes" class="tabela-rolavel"></div>
+    </section>
+
+    <section id="aba-placar" class="aba">
+      <h2>Placar: MAE, RMSE, razões e Diebold-Mariano</h2>
+      <div class="nota-dec016" id="nota-dec016-placar"></div>
+      <div class="controles">
+        <label>Janela <select id="placar-janela"></select></label>
+        <label>h <select id="placar-h"></select></label>
+        <label>Recorte <select id="placar-recorte"></select></label>
+      </div>
+      <div id="tabela-placar"></div>
+      <h3>DEC-016: família primária (recorte completo)</h3>
+      <div id="tabela-veredito"></div>
+      <h3>Diebold-Mariano (principal, Holm e sensibilidades)</h3>
+      <div class="controles"><label>Família <select id="placar-familia">
+        <option value="primaria">primária</option><option value="secundaria">secundária</option></select></label></div>
+      <div id="tabela-dm"></div>
+    </section>
+
+    <section id="aba-robustez" class="aba">
+      <h2>Robustez (Etapa 3)</h2>
+      <h3>Janela deslizante × expansiva (RMSE, recorte completo)</h3>
+      <div id="tabela-janelas"></div>
+      <h3>Viés por regime (<code>e3_t03</code>)</h3>
+      <div class="controles"><label>Janela <select id="vies-janela"></select></label>
+        <label>h <select id="vies-h"></select></label></div>
+      <div id="tabela-vies"></div>
+      <h3>Coeficientes padronizados da Ridge (<code>e3_t04</code>) e importância por permutação do Random Forest no treino (<code>e3_t05</code>)</h3>
+      <div class="controles"><label>Janela <select id="diag-janela"></select></label>
+        <label>h <select id="diag-h"></select></label>
+        <label>Origem de janeiro <select id="diag-origem"></select></label></div>
+      <div class="duas-colunas"><div id="tabela-coef"></div><div id="tabela-imp"></div></div>
+      <h3>Extrapolação do Random Forest (<code>e3_t06</code>)</h3>
+      <div id="tabela-extrap"></div>
+      <h3>AR-sazonal na amostra do ML (<code>e3_t07</code>, opcional) e âncora h = 1 (2013–2025)</h3>
+      <div class="duas-colunas"><div id="tabela-t07"></div><div id="tabela-ancora"></div></div>
+      <h3>Figuras do artigo</h3>
+      <div id="figuras-robustez" class="figuras"></div>
+    </section>
+
+    <section id="aba-fontes" class="aba">
+      <h2>Fontes e reprodução</h2>
+      <div id="fontes-conteudo"></div>
+      <h3>Reproduzir (PowerShell, na raiz do repositório)</h3>
+      <pre>python -m venv .venv; .\.venv\Scripts\Activate.ps1; python -m pip install -r requirements.txt
+python verificar_resultados.py
+python scripts\rodar_etapa3.py; python scripts\gerar_tabelas_figuras.py
+python scripts\exportar_painel.py</pre>
+      <p>Uso de IA generativa: registrado em <code>docs/registro_uso_ia.md</code>. Decisões metodológicas: <code>docs/diario_decisoes.md</code>.</p>
+    </section>
+
+    <section id="aba-extensao" class="aba">
+      <div class="aviso-extensao" id="aviso-extensao"></div>
+      <h2>Extensão exploratória: território e renda</h2>
+      <p>Esta aba fica fora da pergunta de pesquisa e do roteiro do seminário. O atlas e a simulação de perfis
+        <strong>não foram portados</strong> para este repositório: a pasta <code>extensions/</code> ainda está vazia,
+        e os pesos por faixa de renda não têm fonte publicada verificada (Seção 3.4 do plano).</p>
+    </section>
+  </main>
+
+  <footer>Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737). Painel gerado por
+    <code>scripts/exportar_painel.py</code>; nenhum modelo é estimado no navegador.</footer>
+
+  <script src="dados.js"></script>
+  <script src="caderno_logica.js"></script>
+  <script src="caderno.js"></script>
+</body>
+</html>
