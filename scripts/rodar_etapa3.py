@@ -474,9 +474,15 @@ def _gravar_log(raiz: Path, linhas: list[dict]) -> None:
 
 # ================================================================================== CLI
 def interpretar_argumentos(argv: list[str] | None = None) -> argparse.Namespace:
-    """Interpreta a linha de comando (``--janela``, ``--h``, ``--modelos``, âncora e ``--recalcular``)."""
+    """Interpreta a linha de comando (``--janela``, ``--h``, ``--modelos``, âncora e ``--recalcular``).
+
+    Sem argumentos, pede o protocolo P3 completo: as duas janelas (``expansiva`` e
+    ``deslizante96``), os 5 horizontes, os 7 modelos e a âncora h = 1 — é o que o terceiro
+    comando do README precisa para reproduzir ``results/`` num clone novo, sem cache.
+    """
     p = argparse.ArgumentParser(description="Executor da Etapa 3 (protocolo P3) com cache por (janela, h, modelo).")
-    p.add_argument("--janela", choices=protocolo.JANELAS, default="expansiva")
+    p.add_argument("--janela", nargs="+", choices=protocolo.JANELAS, default=list(protocolo.JANELAS),
+                   help="uma ou mais janelas (padrão: as duas)")
     p.add_argument("--h", type=int, nargs="+", choices=protocolo.HORIZONTES_P3, default=list(protocolo.HORIZONTES_P3))
     p.add_argument("--modelos", nargs="+", choices=MODELOS, default=list(MODELOS))
     ancora = p.add_mutually_exclusive_group()
@@ -488,9 +494,15 @@ def interpretar_argumentos(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Ponto de entrada da linha de comando; devolve 0 em caso de sucesso."""
+    """Ponto de entrada da linha de comando: executa cada janela pedida, na ordem do protocolo; devolve 0.
+
+    A âncora h = 1 só acompanha a janela ``expansiva``. Cada chamada de ``executar`` regrava
+    os consolidados com todos os caches válidos, de modo que, ao fim da última janela, os
+    arquivos contêm todas as combinações calculadas ou em cache.
+    """
     args = interpretar_argumentos(argv)
-    executar(RAIZ, args.janela, tuple(args.h), tuple(args.modelos), args.ancora, args.recalcular)
+    for janela in [j for j in protocolo.JANELAS if j in set(args.janela)]:
+        executar(RAIZ, janela, tuple(args.h), tuple(args.modelos), args.ancora and janela == "expansiva", args.recalcular)
     return 0
 
 

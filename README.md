@@ -9,18 +9,17 @@ Este repositório investiga de forma empírica e auditável a seguinte pergunta 
 
 > **"Modelos de machine learning conseguem prever a inflação mensal brasileira com maior precisão do que modelos estatísticos tradicionais, quando avaliados fora da amostra?"**
 
-O estudo avalia previsões para a variação mensal do IPCA (IBGE/SIDRA, Tabela 1737, variável 63, amostra 2005–2025) sob controle estrito contra vazamento temporal (*look-ahead bias*), comparando modelos de aprendizado de máquina (Ridge e Random Forest) a benchmarks estatísticos e econométricos univariados.
+O estudo avalia previsões para a variação mensal do IPCA (IBGE/SIDRA, Tabela 1737, variável 63, amostra 2005–2025) sob controle estrito contra vazamento temporal (*look-ahead bias*). Todos os modelos recebem **só a história do IPCA**: o experimento mede quanto a flexibilidade do machine learning acrescenta sem informação adicional.
 
-## Resultado de Referência (Etapa 2) e Estado Atual
+## Resultado
 
-- **Síntese da Etapa 2 ($h = 1$, 2013–2025, $N = 156$ origens):** Na avaliação com apenas a história univariada do IPCA em janela expansiva, o modelo econométrico `ARIMA(p,0,0)` com dummies sazonais obteve o menor RMSE (`0,3251 p.p.`), enquanto o `Random Forest` obteve o menor MAE (`0,2401 p.p.`), seguidos de perto pela regressão `Ridge` (RMSE `0,3253 p.p.`, MAE `0,2424 p.p.`). Pelo teste de Diebold-Mariano com correção HLN e ajuste de Holm, todos superam a referência ingênua ou dela se aproximam, mas **não há diferença estatisticamente significativa** entre `ARIMA`, `Ridge` e `Random Forest`.
-- **Estado atual do projeto:**
-  - **Etapa 2 (Semana 10):** Concluída e congelada em `notebooks/01_semana10_EDA_modelagem.ipynb` e `results/semana10/`.
-  - **Etapa 3 (Semana 13):** Em construção sob o protocolo pré-registrado **P3** (`docs/plano_conclusao_imecd.md` e `DEC-013` a `DEC-017` em `docs/diario_decisoes.md`), expandindo a análise para $h \in \{1, 2, 3, 6, 12\}$, janelas expansiva e deslizante ($W = 96$) e robustez com `SARIMA` por máxima verossimilhança exata.
+- **Etapa 3 (protocolo P3 pré-registrado; alvos 2014-01 a 2025-12, N = 144; h ∈ {1, 2, 3, 6, 12}; janelas expansiva e deslizante de 96 meses; 7 modelos):** pelo critério fixado antes dos resultados (DEC-016: razão RMSE < 1 **e** p-valor Diebold-Mariano/HLN ajustado por Holm < 0,05), **nos 20 pares que comparam Ridge e Random Forest com o AR-sazonal não há evidência de diferença**. As razões de RMSE da Ridge e do Random Forest ao AR-sazonal ficaram entre 1,009 e 1,087, e os p-valores de Holm entre 0,289 e 1,000.
+- **Etapa 2 (Semana 10; h = 1, alvos 2013–2025, N = 156):** o AR-sazonal (`ARIMA(p,0,0)` com dummies) teve o menor RMSE (0,3251 p.p.) e o Random Forest o menor MAE (0,2401 p.p.), sem diferença significativa entre AR-sazonal, Ridge e Random Forest. A Etapa 3 reproduz esses números na âncora h = 1.
+- Fontes: `results/tables/e3_t01_metricas.csv` e `results/tables/e3_t02_dm.csv` (Etapa 3) e `results/semana10/` (Etapa 2, congelado). Os números deste README são conferidos por `tests/test_encerramento.py`.
 
 ## Reprodução em 3 Comandos (PowerShell)
 
-No Windows PowerShell, a partir da raiz do repositório:
+No Windows PowerShell, a partir da raiz de um clone do repositório:
 
 ```powershell
 python -m venv .venv; .\.venv\Scripts\Activate.ps1; python -m pip install -r requirements.txt
@@ -28,15 +27,47 @@ python verificar_resultados.py
 python scripts\rodar_etapa3.py; python scripts\gerar_tabelas_figuras.py
 ```
 
-Para executar a suíte de testes automatizados:
+O segundo comando confere os hashes da base congelada e recalcula métricas e testes DM de forma independente (deve terminar com `TUDO CONFERE`). O terceiro reexecuta todo o protocolo P3 (as duas janelas, os 5 horizontes, os 7 modelos e a âncora; sem cache, cerca de 35 minutos para as previsões e 10 para tabelas, diagnósticos e figuras) e regrava `results/`. Ao fim da janela expansiva aparece um `[aviso]` de combinações da janela deslizante ainda ausentes; ele é resolvido na passagem seguinte, que completa as 10.080 previsões.
+
+Esses 3 comandos foram executados numa pasta nova, sem `.venv` nem cache, com Python 3.15.0 (27/11/2026): `TUDO CONFERE` antes e depois de regerar, e previsões, tabelas e figuras regeneradas idênticas byte a byte às versionadas (só o log de execução difere, nos tempos).
+
+Outros comandos úteis:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q
+python -m pytest -q                        # suíte de testes (cerca de 20 minutos)
+python scripts\exportar_painel.py          # atualiza o painel em docs/ (Caderno do IPCA v2)
+python scripts\montar_tabelas_rascunho.py  # sincroniza as tabelas do rascunho e do artigo final
+python scripts\paginar_artigo.py           # prévia ABNT do artigo e contagem de páginas
+python scripts\gerar_seminario.py          # slides, PDF de reserva do painel e conferência dos ensaios
+python scripts\conferir_encerramento.py    # pendências para a release final (WP-17)
 ```
+
+## Estrutura
+
+- `data/raw/`: extração congelada do SIDRA (SHA-256 em `SHA256SUMS.txt`).
+- `src/imecd/`: dados, atributos, protocolo, benchmarks, econometria, ML, inferência, avaliação e figuras.
+- `results/`: previsões (`predictions/`), tabelas (`tables/`), figuras (`figures/`) e a entrega congelada da Semana 10 (`semana10/`).
+- `notebooks/`: Semana 10 (congelado) e `02_etapa3_robustez.ipynb` (leitura da Etapa 3).
+- `docs/`: painel Caderno do IPCA v2 (`index.html`, abre offline), plano, diário de decisões e registro de uso de IA.
+- `article/`: rascunho, artigo final (versão de trabalho), literatura comparada, revisão por pares e seminário.
+
+## Situação da Entrega Final
+
+A release final (`git tag v1.0-final`, WP-17) ainda **não** foi criada, porque dependem de ação do autor:
+
+- **WP-14:** entrega do rascunho e registro dos comentários da revisão por pares (`article/revisao_pares.md`);
+- **WP-15:** redação final do artigo, conferência das referências na fonte (itens NÃO VERIFICADO) e link do repositório (`article/checklist_wp15.md`);
+- **WP-16:** dois ensaios cronometrados abaixo de 10 minutos (`article/seminario/ensaios.md`).
+
+Link do repositório público: **NÃO VERIFICADO** (a definir). A lista atualizada é impressa por `scripts\conferir_encerramento.py`.
 
 ## Declaração de Uso de IA Generativa
 
-Em conformidade com as exigências do plano de curso da disciplina IMECD, ferramentas de Inteligência Artificial generativa (ChatGPT, Google Gemini / Antigravity, Claude e OpenAI Codex) foram utilizadas como apoio para planejamento, revisão crítica de código, estruturação de testes automatizados e verificação de reprodutibilidade.
+Em conformidade com o plano de curso da disciplina IMECD, foram usadas ferramentas de IA generativa, registradas por pacote de trabalho em [`docs/registro_uso_ia.md`](docs/registro_uso_ia.md) (data, ferramenta, finalidade, o que foi aceito, o que foi rejeitado ou corrigido e como foi verificado):
 
-- O registro contínuo e detalhado por pacote de trabalho (data, ferramenta, finalidade, o que foi aceito, o que foi rejeitado/corrigido e como foi verificado) encontra-se em [`docs/registro_uso_ia.md`](docs/registro_uso_ia.md).
-- Todas as decisões metodológicas, execuções empíricas, conferências de integridade SHA-256 e interpretações econômicas são de responsabilidade do autor.
+- **Claude Code:** implementação do núcleo econométrico e de ML, executor, métricas e inferência, diagnósticos, figuras, painel, notebook da Etapa 3 e estruturação do texto do artigo e do seminário;
+- **Codex:** revisões independentes do código e recálculo cruzado de métricas e testes;
+- **Antigravity:** estrutura inicial do repositório e do ambiente;
+- **ChatGPT e Gemini:** revisões críticas do plano de conclusão (Seção 4 do plano).
+
+O uso foi crítico: as implementações foram conferidas por testes automáticos, por um verificador independente e por revisões cruzadas. Todas as decisões metodológicas (pré-registradas em `docs/diario_decisoes.md`), conferências e interpretações econômicas são de responsabilidade do autor.

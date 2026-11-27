@@ -77,12 +77,25 @@ def test_hash_codigo_ignora_final_de_linha(tmp_path: Path) -> None:
 
 
 def test_interpretar_argumentos() -> None:
-    """Padrões (expansiva, 5 horizontes, 7 modelos, com âncora) e rejeição de h, janela e modelo inválidos."""
+    """Padrões (as duas janelas, 5 horizontes, 7 modelos, com âncora) e rejeição de h, janela e modelo inválidos."""
     a = rodar.interpretar_argumentos([])
-    assert a.janela == "expansiva" and a.h == list(HORIZONTES_P3) and a.modelos == MODELOS_7
+    assert a.janela == ["expansiva", "deslizante96"] and a.h == list(HORIZONTES_P3) and a.modelos == MODELOS_7
     assert a.ancora is True and a.recalcular is False
     b = rodar.interpretar_argumentos(["--janela", "deslizante96", "--h", "1", "12", "--sem-ancora", "--modelos", "rf"])
-    assert (b.janela, b.h, b.ancora, b.modelos) == ("deslizante96", [1, 12], False, ["rf"])
+    assert (b.janela, b.h, b.ancora, b.modelos) == (["deslizante96"], [1, 12], False, ["rf"])
+
+
+def test_main_sem_argumentos_executa_as_duas_janelas(monkeypatch) -> None:
+    """Sem argumentos (terceiro comando do README), ``main`` executa expansiva com âncora e depois deslizante96 sem âncora."""
+    chamadas = []
+    monkeypatch.setattr(rodar, "executar", lambda raiz, janela, h, modelos, ancora, recalcular: chamadas.append(
+        (janela, h, len(modelos), ancora, recalcular)))
+    assert rodar.main([]) == 0
+    assert chamadas == [("expansiva", tuple(HORIZONTES_P3), 7, True, False),
+                        ("deslizante96", tuple(HORIZONTES_P3), 7, False, False)]
+    chamadas.clear()
+    rodar.main(["--janela", "deslizante96", "expansiva", "--h", "1", "--sem-ancora"])
+    assert [c[0] for c in chamadas] == ["expansiva", "deslizante96"] and not any(c[3] for c in chamadas)
     for ruim in (["--h", "4"], ["--janela", "rolante"], ["--modelos", "svm"], ["--com-ancora", "--sem-ancora"]):
         with pytest.raises(SystemExit):
             rodar.interpretar_argumentos(ruim)
