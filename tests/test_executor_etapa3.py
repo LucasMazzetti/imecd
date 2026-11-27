@@ -350,3 +350,53 @@ def test_log_deslizante96() -> None:
     sarima = des[des["modelo"] == "sarima"]
     assert len(sarima) == 5
     assert sarima[["n_fallbacks", "n_nao_convergidas", "n_avisos_convergencia"]].notna().all().all()
+
+
+# ================================================== revisão WP-05..08: melhorias do executor
+def test_hash_inclui_o_proprio_script() -> None:
+    """A configuração do cache inclui o SHA-256 de scripts/rodar_etapa3.py, além dos módulos de imecd."""
+    cfg = rodar.configuracao(RAIZ, "P3", "expansiva", 1, "ridge")
+    assert "scripts/rodar_etapa3.py" in cfg["codigo"]
+    assert cfg["codigo"]["scripts/rodar_etapa3.py"] == rodar._sha256_codigo(RAIZ / "scripts" / "rodar_etapa3.py")
+    assert {"dados.py", "atributos.py", "protocolo.py", "ml.py"} <= set(cfg["codigo"])
+
+
+@pytest.mark.parametrize(
+    "conteudo",
+    ["{isto não é json", "[]", '{"hash_configuracao": 1}', '{"hash_configuracao": "x", "sha256_csv": "y", '
+     '"n_linhas": "144", "segundos_calculo": 1, "horizontes_calculados_juntos": [1]}'],
+    ids=["ilegivel", "lista", "sem_chaves", "tipo_errado"],
+)
+def test_manifesto_corrompido_vira_cache_ausente(raiz_temporaria: Path, conteudo: str) -> None:
+    """Manifesto ilegível, que não é objeto, sem chaves ou com tipos errados é tratado como cache ausente e recalculado, sem quebrar."""
+    rodar.executar(raiz_temporaria, "expansiva", (6,), ("ingenuo",), False, informar=_silencioso)
+    manifesto = raiz_temporaria / rodar.PASTA_CACHE / "P3_expansiva_h06_ingenuo.json"
+    manifesto.write_text(conteudo, encoding="utf-8")
+    hash_t = rodar.hash_configuracao(rodar.configuracao(raiz_temporaria, "P3", "expansiva", 6, "ingenuo"))
+    assert rodar.ler_cache(raiz_temporaria, "P3", "expansiva", 6, "ingenuo", hash_t) is None
+    r = rodar.executar(raiz_temporaria, "expansiva", (6,), ("ingenuo",), False, informar=_silencioso)
+    assert r["situacao"] == {("P3", "expansiva", 6, "ingenuo"): "calculado"}
+    assert rodar.ler_cache(raiz_temporaria, "P3", "expansiva", 6, "ingenuo", hash_t) is not None
+
+
+def test_aviso_quando_consolidados_perdem_caches(raiz_temporaria: Path, monkeypatch) -> None:
+    """Após mudança de configuração, avisa que e3_previsoes.csv perdeu combinações e que a âncora ficou sem caches (e a mantém intacta)."""
+    rodar.executar(raiz_temporaria, "expansiva", (1, 12), ("ingenuo",), True, informar=_silencioso)
+    ancora_antes = (raiz_temporaria / rodar.ARQ_ANCORA).read_bytes()
+    monkeypatch.setattr(rodar, "VERSAO_EXECUTOR", "configuracao-alterada")
+    mensagens: list[str] = []
+    r = rodar.executar(raiz_temporaria, "expansiva", (12,), ("ingenuo",), False, informar=mensagens.append)
+    assert r["situacao"] == {("P3", "expansiva", 12, "ingenuo"): "calculado"}
+    assert any("e3_previsoes.csv perdeu 1 combinação" in a and "('expansiva', 1, 'ingenuo')" in a for a in r["avisos"])
+    assert any("e3_ancora_h1_2013_2025.csv" in a and "mantido como estava" in a for a in r["avisos"])
+    assert sum(m.startswith("[aviso]") for m in mensagens) == 2
+    assert (raiz_temporaria / rodar.ARQ_ANCORA).read_bytes() == ancora_antes
+    prev = pd.read_csv(raiz_temporaria / rodar.ARQ_PREVISOES, dtype=rodar.DTYPES_CSV)
+    assert set(prev["h"]) == {12}
+
+
+def test_sem_avisos_em_execucao_normal(raiz_temporaria: Path) -> None:
+    """Sem mudança de configuração, reexecutar não gera avisos."""
+    rodar.executar(raiz_temporaria, "expansiva", (1,), ("ingenuo",), True, informar=_silencioso)
+    r = rodar.executar(raiz_temporaria, "expansiva", (1,), ("ingenuo",), True, informar=_silencioso)
+    assert r["avisos"] == [] and set(r["situacao"].values()) == {"cache"}

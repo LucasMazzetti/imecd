@@ -66,15 +66,42 @@ def _conferir_treino(
 
     Exige ``tr.attrs["h"] == h`` com ``data_alvo`` coerente e calendário mensal
     (``validar_matriz_atributos``); se ``te`` for dado, ``te.attrs["h"] == h`` e só as
-    26 colunas de atributos (``validar_linha_teste``). Na deslizante, exige 85 − h
-    linhas de treino (DEC-014). Levanta ``ValueError``/``AssertionError`` na divergência.
+    26 colunas de atributos (``validar_linha_teste``) e treino sem informação posterior
+    à origem da linha de teste (``conferir_origem_treino_teste``). Na deslizante, exige
+    85 − h linhas de treino (DEC-014). Levanta ``ValueError``/``AssertionError`` na
+    divergência.
     """
     _validar_janela(janela)
     validar_matriz_atributos(tr, h)
     if te is not None:
         validar_linha_teste(te, h)
+        conferir_origem_treino_teste(tr, te, h)
     if janela == "deslizante96":
         assert len(tr) == 85 - h, "Treino deslizante sem 85 − h linhas"
+
+
+def conferir_origem_treino_teste(tr: pd.DataFrame, te: pd.DataFrame, h: int) -> None:
+    """Exige que o treino não contenha informação posterior à origem m(t) da linha de teste (Seção 6.3, regra 2).
+
+    A linha de teste deve ter exatamente uma linha, com índice m(t). Exige
+    ``max(data_alvo do treino) <= m(t)`` e ``max(m(s) do treino) + h <= m(t)``: nenhum
+    rótulo usado no ajuste pode ser de um mês ainda não publicado na origem da
+    previsão. Levanta ``ValueError`` na violação (por exemplo, treino montado para uma
+    origem mais recente que a da linha de teste).
+    """
+    if len(te) != 1:
+        raise ValueError(f"A linha de teste deve ter 1 linha (tem {len(te)}).")
+    m_t = pd.Timestamp(te.index[0])
+    ultimo_rotulo = pd.Timestamp(pd.DatetimeIndex(tr[COLUNA_DATA_ALVO]).max())
+    if ultimo_rotulo > m_t:
+        raise ValueError(
+            f"Treino com rótulo de {ultimo_rotulo:%Y-%m}, posterior à origem da linha de teste "
+            f"({m_t:%Y-%m}): vazamento de informação futura."
+        )
+    if pd.Timestamp(tr.index.max()) + pd.DateOffset(months=h) > m_t:
+        raise ValueError(
+            f"Treino com m(s) = {tr.index.max():%Y-%m}: m(s) + h ultrapassa a origem {m_t:%Y-%m} da linha de teste."
+        )
 
 
 def _validar_n_arvores(n: int, nome: str) -> int:
@@ -122,9 +149,9 @@ def prever_ridge(
 
     α ∈ ``logspace(−3, 3, 13)``, critério de erro quadrático médio; a padronização é
     ajustada dentro de cada dobra e o refit final usa todo o treino da origem.
-    Antes de criar as dobras, exige ``attrs["h"] == h`` em ``tr`` e ``te``
-    (``_conferir_treino``) e confere as dobras (``conferir_dobras_internas``).
-    Retorna ``(previsão, α escolhido)``.
+    Antes de criar as dobras, exige ``attrs["h"] == h`` em ``tr`` e ``te`` e treino sem
+    informação posterior à origem da linha de teste (``_conferir_treino``) e confere as
+    dobras (``conferir_dobras_internas``). Retorna ``(previsão, α escolhido)``.
     """
     _conferir_treino(tr, h, janela, te)
     busca = GridSearchCV(
@@ -151,6 +178,11 @@ def escolher_params_rf(
     usando só o treino da origem. No protocolo, é chamada na primeira origem e a cada
     12 origens. Antes de criar as dobras, exige ``attrs["h"] == h`` em ``tr``
     (``_conferir_treino``) e confere as dobras (``conferir_dobras_internas``).
+
+    Paralelismo: cada RF da busca usa ``n_jobs = -1`` (ajuste e previsão nas dobras em
+    todos os núcleos). Só a ordem da soma das árvores nas previsões de validação muda
+    entre execuções (diferenças da ordem de 1e-16 no erro de validação), o que só poderia
+    alterar a escolha num empate exato entre combinações da grade.
     """
     _conferir_treino(tr, h, janela)
     n_estimators = _validar_n_arvores(n_estimators, "n_estimators")
@@ -176,10 +208,14 @@ def prever_rf(
 ) -> float:
     """Ajusta o Random Forest final (oficial: 500 árvores, ``random_state = 42``) e prevê a linha de teste.
 
-    Exige ``attrs["h"] == h`` em ``tr`` e ``te`` antes do ajuste (``_conferir_treino``).
-    O ajuste usa todos os núcleos; a previsão usa ``n_jobs = 1`` para somar as árvores
-    sempre na mesma ordem (com ``n_jobs = -1`` a ordem da soma varia entre execuções e
-    a previsão oscila na casa de 1e-16). As árvores ajustadas são as mesmas.
+    Exige ``attrs["h"] == h`` em ``tr`` e ``te`` e treino sem informação posterior à
+    origem da linha de teste antes do ajuste (``_conferir_treino``).
+
+    Paralelismo: o ajuste final usa ``n_jobs = -1`` (árvores construídas em paralelo,
+    idênticas às de um ajuste sequencial graças ao ``random_state = 42``); a previsão
+    final usa ``n_jobs = 1``, para somar as árvores sempre na mesma ordem e obter
+    previsões bit a bit reprodutíveis (com ``n_jobs = -1`` a ordem da soma varia entre
+    execuções e a previsão oscila na casa de 1e-16).
     """
     _conferir_treino(tr, h, janela, te)
     n_estimators = _validar_n_arvores(n_estimators, "n_estimators")

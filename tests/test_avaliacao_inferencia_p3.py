@@ -1,4 +1,10 @@
-"""Testes do WP-08: métricas (e3_t01), Diebold-Mariano com Holm e sensibilidades (e3_t02), DEC-016 e verificador da Etapa 3."""
+"""Testes do WP-08: métricas (e3_t01), Diebold-Mariano com Holm e sensibilidades (e3_t02), DEC-016 e verificador da Etapa 3.
+
+Divisor: as tabelas do P3 e da âncora (h = 1, N = 156) usam divisor ``T`` em todas as
+variantes do DM (DEC-018); a tabela histórica ``t10`` da Semana 10 usou ``T − k`` nas
+colunas HAC. ``test_variantes_reproduzem_t10_com_divisor_t_menos_k`` trava essa
+diferença: só com ``divisor="T-k"`` as funções reproduzem ``t10``.
+"""
 
 from __future__ import annotations
 
@@ -319,3 +325,84 @@ def test_verificar_resultados_etapa3_tudo_confere() -> None:
                    "Etapa 3: DM, Holm e sensibilidades recalculados conferem", "Âncora h = 1: DM, Holm",
                    "Resultado: TUDO CONFERE"):
         assert trecho in r.stdout, trecho
+
+
+# ============================================ revisão WP-05..08: Bloqueante 1 (verificador)
+ARQS_E3 = {
+    "previsoes": Path("results") / "predictions" / "e3_previsoes.csv",
+    "ancora": Path("results") / "predictions" / "e3_ancora_h1_2013_2025.csv",
+    "t01": Path("results") / "tables" / "e3_t01_metricas.csv",
+    "t02": Path("results") / "tables" / "e3_t02_dm.csv",
+    "t01_ancora": Path("results") / "tables" / "e3_t01_ancora_h1.csv",
+    "t02_ancora": Path("results") / "tables" / "e3_t02_ancora_h1.csv",
+}
+
+
+def _copiar_entrega(destino: Path) -> dict[str, Path]:
+    """Copia as previsões e tabelas da Etapa 3 para uma raiz temporária e devolve os caminhos copiados."""
+    caminhos = {}
+    for nome, rel in ARQS_E3.items():
+        (destino / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(RAIZ / rel, destino / rel)
+        caminhos[nome] = destino / rel
+    return caminhos
+
+
+def _falhas_do_gancho(raiz: Path) -> list[str]:
+    """Executa o gancho da Etapa 3 do verificador sobre ``raiz`` e devolve a lista de falhas."""
+    ver = _importar("verificar_resultados", RAIZ / "verificar_resultados.py")
+    falhas: list[str] = []
+    ver.verificar_gancho_etapa3(raiz, falhas)
+    return falhas
+
+
+def test_verificador_aceita_entrega_completa(tmp_path: Path) -> None:
+    """Contraprova válida: a cópia integral da entrega (P3 + âncora) passa sem nenhuma falha."""
+    _copiar_entrega(tmp_path)
+    assert _falhas_do_gancho(tmp_path) == []
+
+
+def test_verificador_rejeita_entrega_sem_deslizante96(tmp_path: Path) -> None:
+    """Previsões e tabelas coerentes entre si, mas sem a janela deslizante96, falham pela grade completa."""
+    arqs = _copiar_entrega(tmp_path)
+    for nome in ("previsoes", "t01", "t02"):
+        df = pd.read_csv(arqs[nome], dtype=DTYPES)
+        df[df["janela"] == "expansiva"].to_csv(arqs[nome], index=False)
+    falhas = _falhas_do_gancho(tmp_path)
+    assert any("grade completa" in f and "faltando" in f for f in falhas)
+    assert any("grade completa" in f and "métricas" in f for f in falhas)
+
+
+def test_verificador_rejeita_comparacao_dm_ausente(tmp_path: Path) -> None:
+    """Uma comparação DM a menos (109 de 110 linhas) é acusada como grade incompleta."""
+    arqs = _copiar_entrega(tmp_path)
+    t02 = pd.read_csv(arqs["t02"])
+    t02.drop(index=40).to_csv(arqs["t02"], index=False)
+    assert any("grade completa" in f and "DM ausentes" in f for f in _falhas_do_gancho(tmp_path))
+
+
+def test_verificador_rejeita_tabela_da_ancora_sem_previsoes(tmp_path: Path) -> None:
+    """Se e3_t01_ancora_h1.csv existe sem e3_ancora_h1_2013_2025.csv, a verificação da âncora falha."""
+    arqs = _copiar_entrega(tmp_path)
+    arqs["ancora"].unlink()
+    falhas = _falhas_do_gancho(tmp_path)
+    assert any(f.startswith("Âncora h = 1: presença conjunta") and "e3_ancora_h1_2013_2025.csv" in f for f in falhas)
+
+
+@pytest.mark.parametrize("arquivo", ["previsoes", "ancora"])
+def test_verificador_rejeita_parametros_e_n_treino_invalidos(tmp_path: Path, arquivo: str) -> None:
+    """JSON inválido em parametros, chaves erradas ou n_treino nulo nas previsões (P3 ou âncora) fazem a verificação falhar."""
+    arqs = _copiar_entrega(tmp_path)
+    original = pd.read_csv(arqs[arquivo], dtype=DTYPES)
+    casos = {
+        "json invalido": lambda d: d.assign(parametros=d["parametros"].where(d.index != 10, '{"alpha": ')),
+        "chaves erradas": lambda d: d.assign(parametros=d["parametros"].where(d.index != 10, '{"outra": 1}')),
+        "n_treino nulo": lambda d: d.assign(n_treino=d["n_treino"].astype("float").where(d.index != 10, np.nan)),
+    }
+    for nome, alterar in casos.items():
+        alterar(original).to_csv(arqs[arquivo], index=False)
+        falhas = _falhas_do_gancho(tmp_path)
+        alvo = "n_treino" if nome == "n_treino nulo" else "parametros"
+        assert any(alvo in f for f in falhas), nome
+    original.to_csv(arqs[arquivo], index=False)
+    assert _falhas_do_gancho(tmp_path) == []

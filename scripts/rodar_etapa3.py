@@ -134,7 +134,8 @@ def configuracao(raiz: Path, modo: str, janela: str, h: int, modelo: str) -> dic
     Inclui: SHA-256 dos arquivos brutos do IPCA; modo, janela, h e modelo; regras do
     protocolo (amostra, alvos, W = 96, treino do ML, validação interna, atributos e
     esquema da Seção 6.5); parâmetros do modelo; SHA-256 do código de ``dados``,
-    ``atributos``, ``protocolo`` e do módulo do modelo; versões de Python e bibliotecas.
+    ``atributos``, ``protocolo``, do módulo do modelo e deste próprio script; versões de
+    Python e bibliotecas.
     """
     pasta_src = Path(imecd.__file__).resolve().parent
     modulos = ["dados.py", "atributos.py", "protocolo.py", MODULO_DO_MODELO[modelo]]
@@ -160,7 +161,10 @@ def configuracao(raiz: Path, modo: str, janela: str, h: int, modelo: str) -> dic
             "colunas_previsoes": list(protocolo.COLUNAS_PREVISOES),
         },
         "modelo": configuracao_modelo(modelo),
-        "codigo": {m: _sha256_codigo(pasta_src / m) for m in modulos},
+        "codigo": {
+            **{m: _sha256_codigo(pasta_src / m) for m in modulos},
+            "scripts/rodar_etapa3.py": _sha256_codigo(Path(__file__).resolve()),
+        },
         "ambiente": {
             "python": f"{sys.version_info.major}.{sys.version_info.minor}",
             "numpy": np.__version__,
@@ -184,22 +188,36 @@ def _nome_base(modo: str, janela: str, h: int, modelo: str) -> str:
     return f"{modo}_{janela}_h{int(h):02d}_{modelo}"
 
 
+CHAVES_MANIFESTO = ("hash_configuracao", "sha256_csv", "n_linhas", "segundos_calculo", "horizontes_calculados_juntos")
+
+
 def ler_cache(raiz: Path, modo: str, janela: str, h: int, modelo: str, hash_atual: str) -> tuple[pd.DataFrame, dict] | None:
-    """Devolve ``(previsões, manifesto)`` do cache se o hash da configuração e o do CSV conferirem; senão ``None``."""
+    """Devolve ``(previsões, manifesto)`` do cache se o hash da configuração e o do CSV conferirem; senão ``None``.
+
+    Manifesto ilegível, que não seja um objeto JSON, sem alguma chave de
+    ``CHAVES_MANIFESTO`` ou com tipos inesperados, e CSV ilegível ou com colunas ou
+    número de linhas divergentes são tratados como cache ausente (nunca interrompem a
+    execução): a combinação é recalculada.
+    """
     base = raiz / PASTA_CACHE / _nome_base(modo, janela, h, modelo)
     arq_csv, arq_json = base.with_suffix(".csv"), base.with_suffix(".json")
     if not (arq_csv.exists() and arq_json.exists()):
         return None
     try:
         manifesto = json.loads(arq_json.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        if not isinstance(manifesto, dict) or any(c not in manifesto for c in CHAVES_MANIFESTO):
+            return None
+        if not isinstance(manifesto["n_linhas"], int) or not isinstance(manifesto["horizontes_calculados_juntos"], list):
+            return None
+        float(manifesto["segundos_calculo"])
+        if manifesto["hash_configuracao"] != hash_atual:
+            return None
+        if manifesto["sha256_csv"] != _sha256_bytes(arq_csv.read_bytes()):
+            return None
+        df = pd.read_csv(arq_csv, dtype=DTYPES_CSV)
+    except (OSError, ValueError, TypeError, KeyError, pd.errors.ParserError):
         return None
-    if manifesto.get("hash_configuracao") != hash_atual:
-        return None
-    if manifesto.get("sha256_csv") != _sha256_bytes(arq_csv.read_bytes()):
-        return None
-    df = pd.read_csv(arq_csv, dtype=DTYPES_CSV)
-    if list(df.columns) != protocolo.COLUNAS_PREVISOES or len(df) != manifesto.get("n_linhas"):
+    if list(df.columns) != protocolo.COLUNAS_PREVISOES or len(df) != manifesto["n_linhas"]:
         return None
     return df, manifesto
 
@@ -330,8 +348,14 @@ def executar(raiz: Path = RAIZ, janela: str = "expansiva", horizontes=protocolo.
     modelo), reaproveita o cache se o hash conferir ou calcula com os orquestradores de
     ``imecd``. Depois monta ``e3_previsoes.csv`` (P3) e ``e3_ancora_h1_2013_2025.csv``
     (âncora) com todos os caches válidos para a configuração atual, valida
-    (``validar_previsoes``) e grava, junto com ``e3_log_execucao.csv``. Devolve
-    ``{"situacao": {(modo, janela, h, modelo): "calculado" | "cache"}, "segundos": total}``.
+    (``validar_previsoes``) e grava, junto com ``e3_log_execucao.csv``.
+
+    Avisos (``[aviso]`` e lista ``avisos`` do retorno): se um consolidado já existente
+    perder combinações (janela, h, modelo) que tinha — porque os caches delas ficaram
+    inválidos, por exemplo após mudança de código —, ou se não restar nenhum cache válido
+    para ele (o arquivo antigo é mantido sem regravar). Devolve
+    ``{"situacao": {(modo, janela, h, modelo): "calculado" | "cache"}, "segundos": total,
+    "avisos": [...]}``.
     """
     protocolo._validar_janela(janela)
     horizontes = tuple(sorted({int(h) for h in horizontes}))
@@ -369,7 +393,7 @@ def executar(raiz: Path = RAIZ, janela: str = "expansiva", horizontes=protocolo.
             extra = f" (diagnóstico h={grupo[0]}: {resultado[grupo[0]][1]})" if resultado[grupo[0]][1] else ""
             informar(f"[calculado] {modo:8s} {jan:12s} h={','.join(map(str, grupo)):>10s} {modelo}: {segundos:.1f} s{extra}")
 
-    log = []
+    log, avisos = [], []
     for modo, destino in (("P3", ARQ_PREVISOES), ("semana10", ARQ_ANCORA)):
         partes = []
         for t in _todas_combinacoes(modo):
@@ -391,9 +415,24 @@ def executar(raiz: Path = RAIZ, janela: str = "expansiva", horizontes=protocolo.
                 "n_avisos_convergencia": diag.get("n_avisos_convergencia"),
                 "hash_configuracao": hash_t,
             })
+        antigas = _combinacoes_do_arquivo(raiz / destino)
         if not partes:
+            if antigas:
+                avisos.append(
+                    f"{destino.as_posix()} já existe, mas nenhuma das suas {len(antigas)} combinações tem cache "
+                    "válido para a configuração atual: o arquivo foi mantido como estava (não regravado); "
+                    "recalcule para atualizá-lo."
+                )
+                informar(f"[aviso]     {avisos[-1]}")
             continue
         consolidado = _ordenar(pd.concat(partes, ignore_index=True))
+        perdidas = sorted(antigas - set(consolidado[["janela", "h", "modelo"]].drop_duplicates().itertuples(index=False, name=None)))
+        if perdidas:
+            avisos.append(
+                f"{destino.as_posix()} perdeu {len(perdidas)} combinação(ões) (janela, h, modelo) sem cache válido "
+                f"para a configuração atual: {perdidas[:6]}{' …' if len(perdidas) > 6 else ''}"
+            )
+            informar(f"[aviso]     {avisos[-1]}")
         validar_previsoes(consolidado, modo)
         (raiz / destino).parent.mkdir(parents=True, exist_ok=True)
         consolidado.to_csv(raiz / destino, index=False, lineterminator="\n")
@@ -405,7 +444,18 @@ def executar(raiz: Path = RAIZ, janela: str = "expansiva", horizontes=protocolo.
 
     total = time.perf_counter() - inicio_total
     informar(f"[total]     {total:.1f} s")
-    return {"situacao": situacao, "segundos": total}
+    return {"situacao": situacao, "segundos": total, "avisos": avisos}
+
+
+def _combinacoes_do_arquivo(arq: Path) -> set[tuple[str, int, str]]:
+    """Conjunto de (janela, h, modelo) presentes num consolidado existente (vazio se o arquivo não existe ou é ilegível)."""
+    if not arq.exists():
+        return set()
+    try:
+        df = pd.read_csv(arq, usecols=["janela", "h", "modelo"], dtype={"janela": str, "h": int, "modelo": str})
+    except (OSError, ValueError, pd.errors.ParserError):
+        return set()
+    return set(df.drop_duplicates().itertuples(index=False, name=None))
 
 
 def _gravar_log(raiz: Path, linhas: list[dict]) -> None:

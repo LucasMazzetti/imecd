@@ -15,8 +15,10 @@ Etapas executadas:
 5. Etapa 3 (a partir do WP-08): exige results/predictions/e3_previsoes.csv,
    results/tables/e3_t01_metricas.csv e results/tables/e3_t02_dm.csv juntos; valida as
    previsões (esquema da Seção 6.5, 144 por (janela, h, modelo), índices idênticos entre
-   modelos) e recalcula aqui, sem o pacote imecd, todas as métricas (< 5e-5) e todos os
-   DM, Holm e sensibilidades (< 5e-4, NaN == NaN), inclusive da âncora h = 1 2013–2025.
+   modelos, grade completa de 2 janelas × 5 h × 7 modelos, n_treino inteiro e parametros
+   em JSON válido) e recalcula aqui, sem o pacote imecd, todas as métricas (< 5e-5) e todos
+   os DM, Holm e sensibilidades (< 5e-4, NaN == NaN). A âncora h = 1 2013–2025 é um grupo
+   próprio de três arquivos que precisam existir juntos e passam pelos mesmos controles.
 
 Imprime 'TUDO CONFERE' e encerra com código 0 se todas as verificações passarem;
 em caso de falha, imprime o erro específico e encerra com código 1.
@@ -226,46 +228,49 @@ def verificar_metricas_semana10(pasta_raiz: Path, falhas: list[str]) -> None:
 
 
 def verificar_gancho_etapa3(pasta_raiz: Path, falhas: list[str]) -> None:
-    """Valida as saídas da Etapa 3: previsões (WP-06/07) e tabelas de métricas e DM (WP-08), recalculadas aqui.
+    """Valida as saídas da Etapa 3 por grupo de arquivos, recalculando as tabelas a partir das previsões.
 
-    - Sem nenhum arquivo da Etapa 3: apenas informa.
-    - Com qualquer um deles: exige ``e3_previsoes.csv``, ``e3_t01_metricas.csv`` e
-      ``e3_t02_dm.csv`` juntos; valida as previsões (``verificar_previsoes_etapa3``) e
-      recalcula de forma independente, a partir das previsões, todas as linhas das duas
-      tabelas (``verificar_tabelas_etapa3``).
-    - Se a âncora ``e3_ancora_h1_2013_2025.csv`` existir, exige e recalcula
-      ``e3_t01_ancora_h1.csv`` e ``e3_t02_ancora_h1.csv``.
+    - Grupo principal (P3): ``e3_previsoes.csv``, ``e3_t01_metricas.csv`` e ``e3_t02_dm.csv``.
+      Sem nenhum deles, apenas informa; com qualquer um, exige os três e a grade completa
+      (2 janelas × 5 h × 7 modelos; 420 linhas de métricas; 110 de DM).
+    - Grupo da âncora (h = 1, 2013–2025): ``e3_ancora_h1_2013_2025.csv``,
+      ``e3_t01_ancora_h1.csv`` e ``e3_t02_ancora_h1.csv``. Com qualquer um, exige os três
+      (uma tabela da âncora sem as previsões da âncora é falha) e aplica os mesmos
+      controles (7 linhas de métricas, 11 de DM, recálculo independente).
     """
-    arq_prev = pasta_raiz / "results" / "predictions" / "e3_previsoes.csv"
-    arq_m = pasta_raiz / "results" / "tables" / "e3_t01_metricas.csv"
-    arq_dm = pasta_raiz / "results" / "tables" / "e3_t02_dm.csv"
-    arq_anc = pasta_raiz / "results" / "predictions" / "e3_ancora_h1_2013_2025.csv"
-    arq_anc_m = pasta_raiz / "results" / "tables" / "e3_t01_ancora_h1.csv"
-    arq_anc_dm = pasta_raiz / "results" / "tables" / "e3_t02_ancora_h1.csv"
-
-    if not (arq_prev.exists() or arq_m.exists() or arq_dm.exists()):
+    grupos = {
+        "P3": (
+            pasta_raiz / "results" / "predictions" / "e3_previsoes.csv",
+            pasta_raiz / "results" / "tables" / "e3_t01_metricas.csv",
+            pasta_raiz / "results" / "tables" / "e3_t02_dm.csv",
+        ),
+        "semana10": (
+            pasta_raiz / "results" / "predictions" / "e3_ancora_h1_2013_2025.csv",
+            pasta_raiz / "results" / "tables" / "e3_t01_ancora_h1.csv",
+            pasta_raiz / "results" / "tables" / "e3_t02_ancora_h1.csv",
+        ),
+    }
+    if not any(a.exists() for arqs in grupos.values() for a in arqs):
         print(
             "\n[info] Gancho Etapa 3 (P3): arquivos e3_previsoes.csv, e3_t01_metricas.csv "
             "e e3_t02_dm.csv ainda não gerados (esperados a partir do WP-06/WP-08)."
         )
         return
-
     print()
-    juntos = arq_prev.exists() and arq_m.exists() and arq_dm.exists()
-    registrar_verificacao(
-        juntos,
-        "Etapa 3: presença conjunta de e3_previsoes.csv, e3_t01_metricas.csv e e3_t02_dm.csv",
-        falhas,
-    )
-    if arq_prev.exists():
-        verificar_previsoes_etapa3(arq_prev, falhas)
-    if juntos:
-        verificar_tabelas_etapa3(arq_prev, arq_m, arq_dm, "P3", falhas)
-    if arq_anc.exists():
-        ok_anc = arq_anc_m.exists() and arq_anc_dm.exists()
-        registrar_verificacao(ok_anc, "Âncora h = 1: e3_t01_ancora_h1.csv e e3_t02_ancora_h1.csv presentes", falhas)
-        if ok_anc:
-            verificar_tabelas_etapa3(arq_anc, arq_anc_m, arq_anc_dm, "semana10", falhas)
+    for protocolo, (arq_prev, arq_m, arq_dm) in grupos.items():
+        if not (arq_prev.exists() or arq_m.exists() or arq_dm.exists()):
+            continue
+        rotulo = GRADES_E3[protocolo]["rotulo"]
+        juntos = arq_prev.exists() and arq_m.exists() and arq_dm.exists()
+        registrar_verificacao(
+            juntos,
+            f"{rotulo}: presença conjunta de {arq_prev.name}, {arq_m.name} e {arq_dm.name}"
+            + ("" if juntos else " — ausente(s): " + ", ".join(a.name for a in (arq_prev, arq_m, arq_dm) if not a.exists())),
+            falhas,
+        )
+        previsoes_ok = verificar_previsoes_etapa3(arq_prev, falhas, protocolo) if arq_prev.exists() else False
+        if juntos:
+            verificar_tabelas_etapa3(arq_prev, arq_m, arq_dm, protocolo, falhas, recalcular=previsoes_ok)
 
 
 COLUNAS_PREVISOES_E3 = [
@@ -284,43 +289,88 @@ COLUNAS_PREVISOES_E3 = [
 MODELOS_E3 = ["ingenuo", "media12", "sazonal", "ar_sazonal", "sarima", "ridge", "rf"]
 HORIZONTES_E3 = [1, 2, 3, 6, 12]
 JANELAS_E3 = ["expansiva", "deslizante96"]
+# chaves obrigatórias do JSON da coluna parametros, por modelo (Seção 6.5; ingenuo = "{}")
+CHAVES_PARAMETROS_E3 = {
+    "ingenuo": set(),
+    "media12": {"janela_media"},
+    "sazonal": {"defasagem_sazonal"},
+    "ar_sazonal": {"p", "sazonal"},
+    "sarima": {"order", "seasonal_order", "fallback", "convergiu"},
+    "ridge": {"alpha"},
+    "rf": {"max_features", "min_samples_leaf"},
+}
 
 
-def verificar_previsoes_etapa3(arq_prev: Path, falhas: list[str]) -> None:
-    """Confere e3_previsoes.csv contra a Seção 6.5 e a regra 6.3.6, sem depender do pacote imecd.
+def _alvos_mensais(inicio: str, fim: str) -> list[str]:
+    """Lista de meses "AAAA-MM" de ``inicio`` a ``fim``, inclusive."""
+    return [f"{d:%Y-%m}" for d in pd.date_range(f"{inicio}-01", f"{fim}-01", freq="MS")]
 
-    Exige: as 11 colunas da Seção 6.5 na ordem; ``protocolo`` = "P3"; janelas, horizontes
-    e modelos válidos (Seção 6.4); para cada (janela, h, modelo), 144 linhas com alvos
-    2014-01 a 2025-12 em ordem e sem repetição e ``alvo`` = ``origem_m_t`` + h; para cada
-    (janela, h), origens, alvos e observados idênticos entre modelos; valores finitos e
-    ``erro`` = ``observado`` − ``previsto`` (|diferença| ≤ 1e-12).
+
+def _parametros_validos(texto, modelo: str) -> bool:
+    """Indica se ``parametros`` é um JSON de objeto não vazio como texto e com as chaves exigidas do modelo."""
+    if not isinstance(texto, str) or not texto.strip():
+        return False
+    try:
+        valor = json.loads(texto)
+    except ValueError:
+        return False
+    return isinstance(valor, dict) and set(valor) == CHAVES_PARAMETROS_E3.get(modelo, {None})
+
+
+def verificar_previsoes_etapa3(arq_prev: Path, falhas: list[str], protocolo: str = "P3") -> bool:
+    """Confere um arquivo de previsões da Etapa 3 contra a Seção 6.5 e a regra 6.3.6, sem depender do pacote imecd.
+
+    ``protocolo="P3"`` (``e3_previsoes.csv``): grade completa de 2 janelas × 5 h × 7 modelos,
+    144 alvos 2014-01 a 2025-12 por combinação. ``protocolo="semana10"`` (âncora): janela
+    expansiva, h = 1, 7 modelos, 156 alvos 2013-01 a 2025-12. Em ambos exige: as 11 colunas
+    na ordem; rótulo de protocolo; nenhuma combinação ausente, extra ou duplicada; ``alvo`` =
+    ``origem_m_t`` + h; origens, alvos e observados idênticos entre modelos de cada
+    (janela, h); valores finitos; ``erro`` = ``observado`` − ``previsto`` (≤ 1e-12);
+    ``n_treino`` inteiro, não nulo e positivo; ``parametros`` JSON válido com as chaves do
+    modelo. Devolve ``True`` se tudo conferiu.
     """
+    grade = GRADES_E3[protocolo]
+    rotulo, nome = grade["rotulo"], arq_prev.name
+    n_falhas = len(falhas)
     df = pd.read_csv(arq_prev, dtype={"origem_m_t": str, "alvo": str, "parametros": str})
-    registrar_verificacao(
-        list(df.columns) == COLUNAS_PREVISOES_E3,
-        "Etapa 3: e3_previsoes.csv com as 11 colunas da Seção 6.5, na ordem",
-        falhas,
-    )
-    if list(df.columns) != COLUNAS_PREVISOES_E3 or df.empty:
-        registrar_verificacao(not df.empty, "Etapa 3: e3_previsoes.csv não vazio", falhas)
-        return
+    colunas_ok = list(df.columns) == COLUNAS_PREVISOES_E3 and not df.empty
+    registrar_verificacao(colunas_ok, f"{rotulo}: {nome} não vazio e com as 11 colunas da Seção 6.5, na ordem", falhas)
+    if not colunas_ok:
+        return False
 
+    esperadas = {(j, h, m) for j in grade["janelas"] for h in grade["horizontes"] for m in MODELOS_E3}
+    presentes = set(df[["janela", "h", "modelo"]].drop_duplicates().itertuples(index=False, name=None))
+    faltando, extras = sorted(esperadas - presentes), sorted(presentes - esperadas)
     registrar_verificacao(
-        bool((df["protocolo"] == "P3").all()
-             and df["janela"].isin(JANELAS_E3).all()
-             and df["h"].isin(HORIZONTES_E3).all()
-             and df["modelo"].isin(MODELOS_E3).all()),
-        "Etapa 3: protocolo P3, janelas, horizontes e modelos válidos (Seções 6.4 e 6.5)",
+        bool((df["protocolo"] == protocolo).all()) and not faltando and not extras,
+        f"{rotulo}: protocolo {protocolo!r} e grade completa de {len(grade['janelas'])} janela(s) × "
+        f"{len(grade['horizontes'])} h × {len(MODELOS_E3)} modelos"
+        + (f" — faltando: {faltando[:8]}" if faltando else "") + (f" — extras: {extras[:8]}" if extras else ""),
         falhas,
     )
     numeros = df[["observado", "previsto", "erro"]].to_numpy(dtype=float)
     finitos = bool(np.isfinite(numeros).all())
-    registrar_verificacao(finitos, "Etapa 3: observado, previsto e erro finitos", falhas)
+    registrar_verificacao(finitos, f"{rotulo}: observado, previsto e erro finitos", falhas)
     if finitos:
         dif = float(np.abs(df["erro"] - (df["observado"] - df["previsto"])).max())
-        registrar_verificacao(dif <= 1e-12, f"Etapa 3: erro = observado − previsto (max|dif| = {dif:.1e})", falhas)
+        registrar_verificacao(dif <= 1e-12, f"{rotulo}: erro = observado − previsto (max|dif| = {dif:.1e})", falhas)
+    n_treino_ok = bool(
+        pd.api.types.is_integer_dtype(df["n_treino"]) and df["n_treino"].notna().all() and (df["n_treino"] > 0).all()
+    )
+    registrar_verificacao(n_treino_ok, f"{rotulo}: n_treino inteiro, não nulo e positivo", falhas)
+    invalidos = [
+        f"{r.janela}/h={r.h}/{r.modelo}/{r.alvo}"
+        for r in df.itertuples(index=False)
+        if not _parametros_validos(r.parametros, r.modelo)
+    ]
+    registrar_verificacao(
+        not invalidos,
+        f"{rotulo}: parametros em JSON válido com as chaves de cada modelo"
+        + (f" — inválidos: {len(invalidos)} (ex.: {invalidos[:3]})" if invalidos else ""),
+        falhas,
+    )
 
-    alvos_esperados = [f"{d:%Y-%m}" for d in pd.date_range("2014-01-01", "2025-12-01", freq="MS")]
+    alvos_esperados = _alvos_mensais(*grade["alvos"])
     problemas_n, problemas_idx = [], []
     for (janela, h), bloco in df.groupby(["janela", "h"], sort=False):
         referencia = None
@@ -336,19 +386,21 @@ def verificar_previsoes_etapa3(arq_prev: Path, falhas: list[str]) -> None:
                 referencia = atual
             elif atual != referencia:
                 problemas_idx.append(chave)
-        print(f"[info] Etapa 3: {janela} h = {h}: {bloco['modelo'].nunique()} modelo(s) × {len(bloco) // max(bloco['modelo'].nunique(), 1)} previsões")
+        print(f"[info] {rotulo}: {janela} h = {h}: {bloco['modelo'].nunique()} modelo(s) × "
+              f"{len(bloco) // max(bloco['modelo'].nunique(), 1)} previsões")
     registrar_verificacao(
         not problemas_n,
-        "Etapa 3: 144 previsões por (janela, h, modelo), alvos 2014-01 a 2025-12 e alvo = origem + h"
-        + (f" — divergências: {problemas_n}" if problemas_n else ""),
+        f"{rotulo}: {grade['n']} previsões por (janela, h, modelo), alvos {grade['alvos'][0]} a "
+        f"{grade['alvos'][1]} e alvo = origem + h" + (f" — divergências: {problemas_n}" if problemas_n else ""),
         falhas,
     )
     registrar_verificacao(
         not problemas_idx,
-        "Etapa 3: origens, alvos e observados idênticos entre modelos em cada (janela, h) (regra 6.3.6)"
+        f"{rotulo}: origens, alvos e observados idênticos entre modelos em cada (janela, h) (regra 6.3.6)"
         + (f" — divergências: {problemas_idx}" if problemas_idx else ""),
         falhas,
     )
+    return len(falhas) == n_falhas
 
 
 COLUNAS_METRICAS_E3 = ["janela", "h", "recorte", "modelo", "N", "MAE", "RMSE", "vies", "RMSE_rel_ar", "MAE_rel_ar"]
@@ -372,6 +424,13 @@ FAMILIAS_E3 = {
     "secundaria": [("media12", "ingenuo"), ("sazonal", "ingenuo"), ("ar_sazonal", "ingenuo"),
                    ("sarima", "ingenuo"), ("ridge", "ingenuo"), ("rf", "ingenuo"),
                    ("ridge", "sarima"), ("rf", "sarima"), ("ar_sazonal", "sarima")],
+}
+# grade esperada de cada grupo de arquivos (independente do conteúdo dos arquivos)
+GRADES_E3 = {
+    "P3": {"rotulo": "Etapa 3", "janelas": JANELAS_E3, "horizontes": HORIZONTES_E3,
+           "alvos": ("2014-01", "2025-12"), "n": 144, "recortes": RECORTES_E3},
+    "semana10": {"rotulo": "Âncora h = 1", "janelas": ["expansiva"], "horizontes": [1],
+                 "alvos": ("2013-01", "2025-12"), "n": 156, "recortes": RECORTES_ANCORA_E3},
 }
 TOL_METRICAS_E3 = 5e-5
 TOL_DM_E3 = 5e-4
@@ -421,52 +480,70 @@ def _iguais(a: float, b: float, tol: float) -> bool:
     return abs(a - b) < tol
 
 
-def verificar_tabelas_etapa3(arq_prev: Path, arq_m: Path, arq_dm: Path, protocolo: str, falhas: list[str]) -> None:
+def verificar_tabelas_etapa3(
+    arq_prev: Path, arq_m: Path, arq_dm: Path, protocolo: str, falhas: list[str], recalcular: bool = True
+) -> None:
     """Recalcula todas as linhas de métricas (< 5e-5) e de DM (< 5e-4) a partir das previsões e compara com as tabelas.
 
-    ``protocolo="P3"``: 6 recortes da DEC-013 (420 linhas de métricas e 110 de DM para 2
-    janelas × 5 h × 7 modelos). ``protocolo="semana10"``: âncora h = 1 2013–2025 (7 e 11
-    linhas). Confere esquemas, contagens, N por recorte, famílias, valores, ``p_holm`` e
-    ``variancia_fallback``, e informa quantos casos usaram o fallback de Bartlett.
+    A grade esperada vem de ``GRADES_E3`` (nunca do conteúdo dos arquivos): ``"P3"`` = 2
+    janelas × 5 h × 6 recortes × 7 modelos (420 linhas de métricas) e 2 × 5 × 11
+    comparações (110 de DM); ``"semana10"`` = âncora h = 1 2013–2025 (7 e 11 linhas).
+    Exige exatamente essas chaves (sem ausentes, extras ou duplicadas), N por recorte,
+    valores, ``p_holm`` e ``variancia_fallback``; informa quantos casos usaram o fallback
+    de Bartlett. Esquema e grade das tabelas são sempre conferidos; com
+    ``recalcular=False`` (previsões inválidas em ``verificar_previsoes_etapa3``) o recálculo
+    numérico não é feito e isso é registrado como falha.
     """
-    rotulo = "Etapa 3" if protocolo == "P3" else "Âncora h = 1"
-    recortes = RECORTES_E3 if protocolo == "P3" else RECORTES_ANCORA_E3
+    grade = GRADES_E3[protocolo]
+    rotulo, recortes = grade["rotulo"], grade["recortes"]
     prev = pd.read_csv(arq_prev, dtype={"origem_m_t": str, "alvo": str, "parametros": str})
     tm = pd.read_csv(arq_m, dtype={"recorte": str})
     td = pd.read_csv(arq_dm)
     ok_esq = list(tm.columns) == COLUNAS_METRICAS_E3 and list(td.columns) == COLUNAS_DM_E3
     registrar_verificacao(ok_esq, f"{rotulo}: colunas de métricas e DM conforme Seção 6.5", falhas)
-    if not ok_esq or not (prev["protocolo"] == protocolo).all():
-        registrar_verificacao(False, f"{rotulo}: protocolo {protocolo!r} nas previsões", falhas)
+    if not ok_esq:
         return
 
-    combinacoes = prev[["janela", "h"]].drop_duplicates().itertuples(index=False)
-    combinacoes = sorted(combinacoes, key=lambda c: (JANELAS_E3.index(c.janela), c.h))
-    n_modelos = prev["modelo"].nunique()
-    esperado_m = len(combinacoes) * len(recortes) * n_modelos
-    esperado_dm = len(combinacoes) * sum(len(p) for p in FAMILIAS_E3.values())
+    combinacoes = [(j, h) for j in grade["janelas"] for h in grade["horizontes"]]
+    chaves_m = {(j, h, r, m) for j, h in combinacoes for r in recortes for m in MODELOS_E3}
+    chaves_dm = {(j, h, f, a, b) for j, h in combinacoes for f, pares in FAMILIAS_E3.items() for a, b in pares}
+    lidas_m = list(tm[["janela", "h", "recorte", "modelo"]].itertuples(index=False, name=None))
+    lidas_dm = list(td[["janela", "h", "familia", "modelo_A", "modelo_B"]].itertuples(index=False, name=None))
+    completo_m = set(lidas_m) == chaves_m and len(lidas_m) == len(chaves_m)
+    completo_dm = set(lidas_dm) == chaves_dm and len(lidas_dm) == len(chaves_dm)
     registrar_verificacao(
-        len(tm) == esperado_m and len(td) == esperado_dm,
-        f"{rotulo}: {len(tm)} linhas de métricas (esperadas {esperado_m}) e {len(td)} de DM (esperadas {esperado_dm})",
+        completo_m and completo_dm,
+        f"{rotulo}: grade completa — {len(tm)} linhas de métricas (esperadas {len(chaves_m)}) e "
+        f"{len(td)} de DM (esperadas {len(chaves_dm)}), sem ausentes, extras ou duplicadas"
+        + (f" — métricas ausentes: {sorted(chaves_m - set(lidas_m))[:5]}" if chaves_m - set(lidas_m) else "")
+        + (f" — DM ausentes: {sorted(chaves_dm - set(lidas_dm))[:5]}" if chaves_dm - set(lidas_dm) else ""),
         falhas,
     )
+    if not recalcular:
+        registrar_verificacao(False, f"{rotulo}: tabelas não recalculadas porque as previsões são inválidas", falhas)
+        return
+    if not (completo_m and completo_dm):
+        return
 
     dif_m, ruins_m, dif_dm, ruins_dm, n_fallback = 0.0, [], 0.0, [], 0
     tm_idx = tm.set_index(["janela", "h", "recorte", "modelo"])
     td_idx = td.set_index(["janela", "h", "familia", "modelo_A", "modelo_B"])
-    for c in combinacoes:
-        bloco = prev[(prev["janela"] == c.janela) & (prev["h"] == c.h)]
+    for janela, h in combinacoes:
+        bloco = prev[(prev["janela"] == janela) & (prev["h"] == h)]
         erros = {m: g.set_index("alvo")["erro"] for m, g in bloco.groupby("modelo")}
-        alvos = next(iter(erros.values())).index
+        if set(erros) != set(MODELOS_E3):
+            ruins_m.append(f"{janela}/h={h}: modelos ausentes nas previsões")
+            continue
+        alvos = erros[MODELOS_E3[0]].index
         if any(not e.index.equals(alvos) for e in erros.values()):
-            ruins_m.append(f"{c.janela}/h={c.h}: alvos diferentes entre modelos")
+            ruins_m.append(f"{janela}/h={h}: alvos diferentes entre modelos")
             continue
         for recorte, ((ini, fim), excl, n_esp) in recortes.items():
             dentro = (alvos >= ini) & (alvos <= fim)
             if excl is not None:
                 dentro &= ~((alvos >= excl[0]) & (alvos <= excl[1]))
             if int(dentro.sum()) != n_esp:
-                ruins_m.append(f"{c.janela}/h={c.h}/{recorte}: N = {int(dentro.sum())}")
+                ruins_m.append(f"{janela}/h={h}/{recorte}: N = {int(dentro.sum())}")
                 continue
             ref = erros["ar_sazonal"][dentro].to_numpy()
             mae_ar, rmse_ar = np.abs(ref).mean(), np.sqrt((ref ** 2).mean())
@@ -474,9 +551,9 @@ def verificar_tabelas_etapa3(arq_prev: Path, arq_m: Path, arq_dm: Path, protocol
                 v = e[dentro].to_numpy()
                 calc = {"MAE": np.abs(v).mean(), "RMSE": np.sqrt((v ** 2).mean()), "vies": v.mean()}
                 calc["RMSE_rel_ar"], calc["MAE_rel_ar"] = calc["RMSE"] / rmse_ar, calc["MAE"] / mae_ar
-                chave = (c.janela, c.h, recorte, m)
-                if chave not in tm_idx.index or int(tm_idx.loc[chave, "N"]) != n_esp:
-                    ruins_m.append(f"{chave}: ausente ou N divergente")
+                chave = (janela, h, recorte, m)
+                if int(tm_idx.loc[chave, "N"]) != n_esp:
+                    ruins_m.append(f"{chave}: N divergente")
                     continue
                 for col, val in calc.items():
                     d_abs = abs(float(tm_idx.loc[chave, col]) - float(val))
@@ -489,22 +566,19 @@ def verificar_tabelas_etapa3(arq_prev: Path, arq_m: Path, arq_dm: Path, protocol
             for a, b in pares:
                 ea, eb = erros[a].to_numpy(), erros[b].to_numpy()
                 d_quad, d_abs = ea ** 2 - eb ** 2, np.abs(ea) - np.abs(eb)
-                L, T = c.h - 1, len(d_quad)
+                L, T = h - 1, len(d_quad)
                 nw = int(np.floor(4 * (T / 100) ** (2 / 9)))
-                est, p, fb = _dm_independente(d_quad, c.h, L, "nenhum")
+                est, p, fb = _dm_independente(d_quad, h, L, "nenhum")
                 calc = {
                     "delta_perda": float(d_quad.mean()), "dm_hln": est, "p_principal": p,
-                    "p_bartlett_hm1": _dm_independente(d_quad, c.h, L, "bartlett")[1],
-                    "p_nw4": _dm_independente(d_quad, c.h, nw, "bartlett")[1],
-                    "p_perda_absoluta": _dm_independente(d_abs, c.h, L, "nenhum")[1],
+                    "p_bartlett_hm1": _dm_independente(d_quad, h, L, "bartlett")[1],
+                    "p_nw4": _dm_independente(d_quad, h, nw, "bartlett")[1],
+                    "p_perda_absoluta": _dm_independente(d_abs, h, L, "nenhum")[1],
                 }
                 p_princ.append(p)
-                linhas.append(((c.janela, c.h, familia, a, b), calc, fb))
+                linhas.append(((janela, h, familia, a, b), calc, fb))
             for (chave, calc, fb), ph in zip(linhas, _holm_independente(p_princ)):
                 calc["p_holm"] = ph
-                if chave not in td_idx.index:
-                    ruins_dm.append(f"{chave}: ausente")
-                    continue
                 linha = td_idx.loc[chave]
                 for col, val in calc.items():
                     tab = float(linha[col])
@@ -512,9 +586,8 @@ def verificar_tabelas_etapa3(arq_prev: Path, arq_m: Path, arq_dm: Path, protocol
                         ruins_dm.append(f"{chave}/{col}")
                     elif not (np.isnan(tab) or np.isnan(val)):
                         dif_dm = max(dif_dm, abs(tab - float(val)))
-                if str(linha["variancia_fallback"]).strip().lower() not in ("true", "false") or (
-                    str(linha["variancia_fallback"]).strip().lower() == "true"
-                ) != fb:
+                texto_fb = str(linha["variancia_fallback"]).strip().lower()
+                if texto_fb not in ("true", "false") or (texto_fb == "true") != fb:
                     ruins_dm.append(f"{chave}/variancia_fallback")
                 n_fallback += int(fb)
     registrar_verificacao(

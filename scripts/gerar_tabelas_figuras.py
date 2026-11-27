@@ -12,6 +12,13 @@ N = 144) e ``results/predictions/e3_ancora_h1_2013_2025.csv`` (âncora h = 1, al
 - ``results/tables/e3_t01_ancora_h1.csv`` e ``results/tables/e3_t02_ancora_h1.csv``
   (mesmos esquemas, só para a âncora, nunca misturados ao recorte principal).
 
+Divisor das autocovariâncias: todas as variantes do DM (principal, Bartlett h − 1,
+Newey-West e perda absoluta), inclusive as da âncora (h = 1, N = 156), usam o divisor
+``T`` da DEC-018. A tabela histórica ``results/semana10/t10_dm_sensibilidade.csv`` da
+Semana 10 usou divisor ``T − k`` nas colunas HAC; por isso os p-valores de Bartlett e
+Newey-West da âncora não precisam coincidir com os de ``t10`` (o DM principal coincide,
+porque em h = 1 não há autocovariâncias e os dois divisores dão o mesmo resultado).
+
 Imprime o enquadramento literal da DEC-016 (ridge e rf × ar_sazonal, recorte completo)
 e a contagem de ``variancia_fallback``. ``--apenas-tabelas`` é o comportamento atual;
 o gancho ``gerar_figuras`` será preenchido no WP-10.

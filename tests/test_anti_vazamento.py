@@ -396,3 +396,49 @@ def test_contraprova_b2_entrada_mista_falha(func) -> None:
         func(list(a.values), b)
     func(a.to_numpy(), b.to_numpy())  # dois arrays: pareamento posicional explícito
 
+
+
+# ============================================ revisão WP-05..08: Bloqueante 2 (origem treino × teste)
+@pytest.mark.parametrize("janela", JANELAS)
+@pytest.mark.parametrize("h", [1, 6, 12])
+def test_ml_rejeita_treino_de_origem_posterior_a_linha_de_teste(y: pd.Series, h: int, janela: str) -> None:
+    """prever_ridge e prever_rf rejeitam (ValueError) treino montado numa origem 1 ou 6 meses posterior à da linha de teste."""
+    from imecd.ml import conferir_origem_treino_teste
+
+    base = construir_atributos(y, h)
+    m_t = _origens(h).iloc[40]
+    te = linha_teste(base, m_t, h)
+    tr_ok = treino_ml(base, m_t, h, janela)
+    conferir_origem_treino_teste(tr_ok, te, h)  # contraprova válida: rótulo mais recente = m(t)
+    assert pd.DatetimeIndex(tr_ok[COLUNA_DATA_ALVO]).max() == m_t
+    params = {"min_samples_leaf": 5, "max_features": "sqrt"}
+    assert np.isfinite(prever_ridge(tr_ok, te, h, janela)[0])
+    assert np.isfinite(prever_rf(tr_ok, te, params, h, janela, n_estimators=5))
+    for avanco in (1, 6):
+        tr_futuro = treino_ml(base, m_t + meses(avanco), h, janela)
+        assert pd.DatetimeIndex(tr_futuro[COLUNA_DATA_ALVO]).max() > m_t
+        with pytest.raises(ValueError, match="posterior"):
+            prever_ridge(tr_futuro, te, h, janela)
+        with pytest.raises(ValueError, match="posterior"):
+            prever_rf(tr_futuro, te, params, h, janela, n_estimators=5)
+        with pytest.raises(ValueError, match="posterior"):
+            conferir_origem_treino_teste(tr_futuro, te, h)
+
+
+def test_conferir_origem_treino_teste_casos_limite(y: pd.Series) -> None:
+    """Linha de teste com 2 linhas é rejeitada; treino com m(s) + h > m(t) é rejeitado mesmo com data_alvo adulterada."""
+    from imecd.ml import conferir_origem_treino_teste
+
+    h = 3
+    base = construir_atributos(y, h)
+    m_t = _origens(h).iloc[10]
+    tr = treino_ml(base, m_t, h, "expansiva")
+    te2 = base.loc[[m_t, m_t + meses(1)], ATRIBUTOS]
+    with pytest.raises(ValueError, match="1 linha"):
+        conferir_origem_treino_teste(tr, te2, h)
+    te = linha_teste(base, m_t, h)
+    # treino com uma linha a mais (m(s) = m(t) − h + 1) e data_alvo falsamente "recuada" para m(t)
+    tr_mais = base.loc[: m_t - meses(h - 1)].dropna().copy()
+    tr_mais[COLUNA_DATA_ALVO] = tr_mais[COLUNA_DATA_ALVO].where(tr_mais.index != tr_mais.index.max(), m_t)
+    with pytest.raises(ValueError, match="ultrapassa"):
+        conferir_origem_treino_teste(tr_mais, te, h)
