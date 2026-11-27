@@ -9,3 +9,6 @@ results/predictions/.cache_p3/
 
 # Prévia de paginação do artigo (scripts/paginar_artigo.py)
 article/build/
+
+# Saídas do seminário (scripts/gerar_seminario.py)
+article/seminario/build/
