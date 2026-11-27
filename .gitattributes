@@ -1,0 +1,31 @@
+# Regras de quebra de linha (achado 2 da revisão). Sem este arquivo, um clone no Windows com
+# core.autocrlf=true troca LF por CRLF e quebra as conferências byte a byte (SHA-256 e dados.js).
+# Em caso de conflito, a última linha que casa com o arquivo vale.
+
+# Padrão: o Git detecta se é texto e guarda com LF no repositório.
+* text=auto
+
+# Código e textos: LF também na cópia de trabalho, em qualquer sistema.
+*.py     text eol=lf
+*.js     text eol=lf
+*.css    text eol=lf
+*.html   text eol=lf
+*.md     text eol=lf
+*.ipynb  text eol=lf
+*.toml   text eol=lf
+*.txt    text eol=lf
+*.csv    text eol=lf
+*.json   text eol=lf
+
+# Binários: nunca converter.
+*.png    binary
+*.pdf    binary
+*.docx   binary
+
+# Arquivos conferidos por hash: bytes exatos, sem nenhuma conversão.
+data/raw/**                                 -text
+results/**                                  -text
+notebooks/01_semana10_EDA_modelagem.ipynb   -text
+
+# Gerado por scripts/exportar_painel.py e comparado byte a byte pelos testes.
+docs/dados.js                               text eol=lf
