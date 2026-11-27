@@ -50,6 +50,8 @@ python scripts\conferir_encerramento.py    # pendências para a release final (W
 - `notebooks/`: Semana 10 (congelado) e `02_etapa3_robustez.ipynb` (leitura da Etapa 3).
 - `docs/`: painel Caderno do IPCA v3 (`index.html`), plano, diário de decisões e registro de uso de IA.
 
+Painel: abrir docs\index.html
+
 **Como abrir o painel:** dê dois cliques em `docs/index.html` (abre no navegador, funciona sem internet; tecla P liga o modo apresentação). Depois de publicar o repositório, o mesmo painel pode ser servido pelo GitHub Pages a partir da pasta `docs/` (Settings → Pages → branch principal, pasta `/docs`).
 - `article/`: rascunho, artigo final (versão de trabalho), literatura comparada, revisão por pares e seminário.
 
