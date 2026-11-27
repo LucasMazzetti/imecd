@@ -12,3 +12,4 @@ article/build/
 
 # Saídas do seminário (scripts/gerar_seminario.py)
 article/seminario/build/
+docs/capturas/
