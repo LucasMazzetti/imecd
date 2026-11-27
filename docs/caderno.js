@@ -608,7 +608,10 @@
     ], prim, { destaque: (r) => r.p_perda_absoluta !== null && r.p_perda_absoluta < NIVEL }));
     const casos = L.casosPerdaAbsoluta(D);
     const nota = $("nota-sensibilidade"); nota.innerHTML = "";
-    nota.appendChild(el("p", { texto: "As sensibilidades mudam o estimador da variância (Bartlett com h − 1 defasagens, Newey-West) ou a perda (absoluta, ligada ao MAE). Pela DEC-016, só o DM principal com Holm decide o veredito." }));
+    nota.appendChild(el("p", { texto: "As sensibilidades mudam o estimador da variância (Bartlett com h − 1 defasagens, Newey-West) ou a perda (absoluta, ligada ao MAE) e não entram no critério de decisão. O veredito segue a DEC-016 completa, que exige as duas condições ao mesmo tempo e trata a divergência entre MAE e RMSE:" }));
+    const regraSens = el("div", { class: "regra", id: "regra-dec016-sensibilidade", "aria-label": "Texto literal da DEC-016" });
+    nota.appendChild(regraSens);
+    regraDec016("regra-dec016-sensibilidade");
     casos.forEach((r) => nota.appendChild(el("p", { html:
       `<strong>Caso destacado:</strong> janela ${nomeJ(r.janela)}, h = ${r.h}, ${esc(nomeC(r.modelo_A))} × AR-sazonal: p da perda absoluta = <strong>${fp(r.p_perda_absoluta)}</strong> (abaixo de ${L.fmt(NIVEL, 2)}), enquanto o DM principal com Holm dá ${fp(r.p_holm)}. O veredito continua “${esc(r.veredito)}”: a perda absoluta é só sensibilidade, e o valor extremo vem do estimador de variância sem ponderação usado nesse teste, não de uma mudança no critério.` })));
   }

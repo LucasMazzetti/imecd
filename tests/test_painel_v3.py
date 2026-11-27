@@ -126,6 +126,17 @@ def test_sem_termos_proibidos_nem_cdn(arq: str) -> None:
     assert "@import" not in texto and "@font-face" not in texto
 
 
+def test_nota_de_sensibilidade_cita_a_dec016_completa(dados) -> None:
+    """A nota das sensibilidades mostra a DEC-016 inteira (lida de ``dados.js``), não um resumo só com o DM e Holm."""
+    js = (DOCS / "caderno.js").read_text(encoding="utf-8")
+    trecho = js.split('const nota = $("nota-sensibilidade")', 1)[1].split("casos.forEach", 1)[0]
+    assert 'regraDec016("regra-dec016-sensibilidade")' in trecho
+    assert "só o DM principal" not in js
+    texto = " ".join(dados["dec016"]["linhas"])
+    for parte in ("razão RMSE < 1", "ajustado por Holm (família primária)", "MAE e o RMSE", "sem eleger um vencedor"):
+        assert parte in texto, parte
+
+
 TERMOS_PROIBIDOS = ("bonferroni", "robustez v6", "cinco dobras", "chatgpt.site")
 DOCS_HISTORICOS = ("plano_conclusao_imecd.md", "diario_decisoes.md")
 DOCS_TEXTO = sorted(p.relative_to(DOCS).as_posix() for p in DOCS.rglob("*")
