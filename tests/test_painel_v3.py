@@ -126,6 +126,25 @@ def test_sem_termos_proibidos_nem_cdn(arq: str) -> None:
     assert "@import" not in texto and "@font-face" not in texto
 
 
+TERMOS_PROIBIDOS = ("bonferroni", "robustez v6", "cinco dobras", "chatgpt.site")
+DOCS_HISTORICOS = ("plano_conclusao_imecd.md", "diario_decisoes.md")
+DOCS_TEXTO = sorted(p.relative_to(DOCS).as_posix() for p in DOCS.rglob("*")
+                    if p.suffix in {".html", ".css", ".js", ".md", ".txt", ".json"} and p.name not in DOCS_HISTORICOS)
+
+
+def test_lista_de_docs_cobre_painel_e_registro() -> None:
+    """A varredura de termos proibidos inclui os arquivos do painel e o registro de uso de IA."""
+    assert set(ARQUIVOS_PAINEL) | {"registro_uso_ia.md"} <= set(DOCS_TEXTO)
+
+
+@pytest.mark.parametrize("arq", DOCS_TEXTO)
+def test_docs_sem_termos_proibidos(arq: str) -> None:
+    """Nenhum arquivo de texto de ``docs/`` (exceto plano e diário, históricos) cita os termos proibidos."""
+    texto = (DOCS / arq).read_text(encoding="utf-8").lower()
+    for termo in TERMOS_PROIBIDOS:
+        assert termo not in texto, termo
+
+
 @pytest.mark.parametrize("arq", ("index.html", "caderno.js", "caderno_logica.js"))
 def test_sem_linguagem_de_vencedor(arq: str) -> None:
     """Nada de "vence", "venceu", "melhor modelo" ou "vencedor" afirmado no HTML/JS (o texto da DEC-016 vem dos dados)."""
