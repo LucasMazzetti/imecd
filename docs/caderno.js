@@ -811,7 +811,7 @@
       `Previsões para h = ${D.horizontes.join(", ")} meses, todas nos mesmos ${D.alvos.length} meses-alvo (${L.fmtMes(P.alvos[0])} a ${L.fmtMes(P.alvos[1])}).`,
       `${D.modelos.length} modelos: ${D.modelos.map((m) => esc(nomeC(m))).join(", ")}. A referência primária é o ${esc(nomeC("ar_sazonal"))}.`,
       `Janelas: ${D.janelas.map((j) => esc(nomeJ(j))).join(" e ")}.`,
-      "Comparações com o teste de Diebold-Mariano (correção HLN) e ajuste de Holm dentro de cada família e horizonte.",
+      "Comparações com o teste de Diebold-Mariano (correção HLN) e ajuste de Holm por família, janela e horizonte.",
     ], `Regras pré-registradas: ${D.decs[0].id} a ${D.decs[D.decs.length - 1].id} (docs/diario_decisoes.md).`);
     leitura("sobre-limites", "O que o estudo não afirma", [
       "A avaliação é pseudo-fora-da-amostra: os algoritmos usam só o passado, mas o período de avaliação já tinha sido explorado numa versão anterior do projeto.",
@@ -824,7 +824,7 @@
     leitura("sobre-uso", "Como usar o painel", [
       "Menu lateral: uma seção por pergunta; o endereço com <code>#seção</code> abre direto a seção.",
       "Tecla <strong>P</strong>: Modo apresentação (letras maiores, sem menu).",
-      `Tecla <strong>S</strong>: Modo seminário. Liga o Modo apresentação e percorre as ${D.seminario.length} telas do painel citadas no roteiro do seminário; → avança, ← volta, S ou P encerra.`,
+      `Tecla <strong>S</strong>: Modo seminário. Liga o Modo apresentação e percorre as ${D.seminario.length} telas do painel citadas no roteiro do seminário. A barra de baixo tem os botões Anterior, Próxima e Sair (também no celular); no teclado, → avança, ← volta, S ou P encerra. Os botões Voltar e Avançar do navegador mantêm a barra sincronizada.`,
       "Sem internet: basta abrir <code>docs/index.html</code>; a página não carrega nada de fora.",
       "Todos os números vêm de <code>dados.js</code>, gerado por <code>scripts/exportar_painel.py</code>.",
     ], `Roteiro do seminário: ${D.fontes_contexto.roteiro}.`);
@@ -847,7 +847,17 @@
       document.body.classList.remove("menu-aberto");
       $("abrir-menu").setAttribute("aria-expanded", "false");
     };
-    window.addEventListener("hashchange", () => { ativar(); $("conteudo").focus({ preventScroll: true }); window.scrollTo(0, 0); });
+    // Quem navega pela barra do seminário (Tab + Enter, ou setas com o foco nela) continua com o foco no botão;
+    // nos demais casos, vai ao conteúdo. O navegador tira o foco ao ir a um #fragmento, por isso o botão é
+    // guardado em focoPendente antes de trocar o endereço.
+    let focoPendente = null;
+    window.addEventListener("hashchange", () => {
+      const alvo = focoPendente || ($("barra-seminario").contains(document.activeElement) ? document.activeElement : null);
+      focoPendente = null;
+      ativar();
+      (alvo && !alvo.disabled ? alvo : $("conteudo")).focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
     ativar();
     $("abrir-menu").onclick = () => {
       const aberto = document.body.classList.toggle("menu-aberto");
@@ -860,29 +870,53 @@
       if (!secao) console.warn("Seção do roteiro sem correspondência no painel:", p.secao);
       return secao ? { ...p, id: secao.id } : null;
     }).filter(Boolean);
-    let estado = { apresentacao: false, seminario: false }, passo = 0;
-    const aplicar = () => {
+    let estado = { apresentacao: false, seminario: false }, passo = 0, fora = false;
+    const n = passos.length;
+    // navegar = true: leva a página ao passo (cria uma entrada no histórico); false: só redesenha a barra.
+    const aplicar = (navegar) => {
       document.body.classList.toggle("apresentacao", estado.apresentacao);
       document.body.classList.toggle("seminario", estado.seminario);
       $("botao-apresentacao").setAttribute("aria-pressed", String(estado.apresentacao));
       $("botao-seminario").setAttribute("aria-pressed", String(estado.seminario));
-      $("barra-seminario").textContent = estado.seminario && passos.length ? L.textoPassoSeminario(passos[passo], passo, passos.length) : "";
-      if (estado.seminario && passos.length && location.hash !== "#" + passos[passo].id) location.hash = "#" + passos[passo].id;
+      const ativo = estado.seminario && n > 0;
+      const focado = document.activeElement ? document.activeElement.id : "";
+      $("texto-seminario").textContent = ativo ? L.textoPassoSeminario(passos[passo], passo, n, fora) : "";
+      $("seminario-anterior").disabled = !ativo || (!fora && passo === 0);
+      $("seminario-proxima").disabled = !ativo || (!fora && passo === n - 1);
+      // Um botão desativado perde o foco: passa-o ao vizinho para o teclado não "cair" no início da página.
+      const destino = ativo && L.focoBarraSeminario(focado, $("seminario-anterior").disabled, $("seminario-proxima").disabled);
+      if (destino) $(destino).focus({ preventScroll: true });
+      if (navegar && ativo && location.hash !== "#" + passos[passo].id) {
+        if ($("barra-seminario").contains(document.activeElement)) focoPendente = document.activeElement;
+        location.hash = "#" + passos[passo].id;
+      }
     };
     const modo = (tecla) => {
       const antes = estado.seminario;
       estado = L.alternarModos(estado, tecla);
-      if (estado.seminario && !antes) passo = 0;
-      aplicar();
+      if (estado.seminario && !antes) { passo = 0; fora = false; }
+      aplicar(estado.seminario && !antes);
     };
-    const mover = (delta) => { passo = L.passoSeminario(passos.length, passo, delta); aplicar(); };
+    const mover = (delta) => { passo = L.passoSeminario(n, passo, delta, fora); fora = false; aplicar(true); };
+    // Voltar/Avançar do navegador, menu ou endereço digitado: o passo acompanha a seção exibida.
+    window.addEventListener("hashchange", () => {
+      if (!estado.seminario || !n) return;
+      const exibida = document.querySelector(".secao.ativa");
+      ({ passo, fora } = L.sincronizarPasso(passos, exibida ? exibida.id : "", passo));
+      aplicar(false);
+    });
     $("botao-apresentacao").onclick = () => modo("p");
     $("botao-seminario").onclick = () => modo("s");
+    $("seminario-anterior").onclick = () => mover(-1);
+    $("seminario-proxima").onclick = () => mover(1);
+    // Ao sair, a barra some: o foco vai ao conteúdo em vez de se perder.
+    $("seminario-sair").onclick = () => { if (estado.seminario) { modo("s"); $("conteudo").focus({ preventScroll: true }); } };
     document.addEventListener("keydown", (ev) => {
       const tag = (ev.target.tagName || "").toLowerCase();
       const livre = !["input", "select", "textarea"].includes(tag) && !ev.ctrlKey && !ev.metaKey && !ev.altKey;
       const tecla = (ev.key || "").toLowerCase();
-      if (livre && (tecla === "p" || tecla === "s")) modo(tecla);
+      // Segurar P ou S gera eventos com ev.repeat: só o primeiro alterna o modo.
+      if (livre && (tecla === "p" || tecla === "s")) { if (!ev.repeat) modo(tecla); }
       else if (livre && estado.seminario && (ev.key === "ArrowRight" || ev.key === "PageDown")) { ev.preventDefault(); mover(1); }
       else if (livre && estado.seminario && (ev.key === "ArrowLeft" || ev.key === "PageUp")) { ev.preventDefault(); mover(-1); }
       if (ev.key === "Escape") document.body.classList.remove("menu-aberto");

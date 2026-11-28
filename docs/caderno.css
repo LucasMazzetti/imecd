@@ -151,11 +151,24 @@ body.apresentacao .grafico svg text { font-size: 14px; }
 body.apresentacao .aviso-apresentacao { display: block; }
 
 /* ------------------------------------------------------------------ modo seminário (tecla S): apresentação + roteiro */
-.barra-seminario { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; background: var(--verde);
-  color: #f3efe4; padding: 0.5rem 1.2rem; font-size: 0.95rem; }
-body.seminario .barra-seminario { display: block; }
+/* Barra fixa embaixo, fora do menu lateral: continua visível e tocável quando o menu recolhe (celular, 390 px). */
+.barra-seminario { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--verde);
+  color: #f3efe4; padding: 0.5rem 1rem; font-size: 0.95rem; align-items: center; gap: 0.5rem 1rem; flex-wrap: wrap;
+  box-shadow: 0 -2px 10px #0003; }
+body.seminario .barra-seminario { display: flex; }
+.texto-seminario { margin: 0; flex: 1 1 18rem; min-width: 0; }
+.botoes-seminario { display: flex; gap: 0.5rem; flex: 0 0 auto; }
+.barra-seminario .botao { background: transparent; color: #f3efe4; border-color: #8fb09a; min-height: 44px; min-width: 44px; }
+.barra-seminario .botao:disabled { opacity: 0.45; cursor: default; }
+.barra-seminario .botao:focus-visible { outline: 3px solid #f3efe4; outline-offset: 2px; }
 body.seminario .aviso-apresentacao { display: none; }
-body.seminario main { padding-bottom: 3.5rem; }
+body.seminario main { padding-bottom: 6rem; }
+@media (max-width: 600px) {
+  .barra-seminario { font-size: 0.85rem; padding: 0.5rem 0.6rem; }
+  .botoes-seminario { width: 100%; }
+  .botoes-seminario .botao { flex: 1 1 0; padding: 0.45rem 0.3rem; }
+  body.seminario main { padding-bottom: 9rem; }
+}
 footer .autoria { margin-top: 0.3rem; }
 footer p { margin: 0.2rem 0; }
 

@@ -260,7 +260,14 @@
     <p class="autoria" id="rodape-autoria"></p>
   </footer>
   <div class="aviso-apresentacao" aria-hidden="true">Modo apresentação — tecla P para sair</div>
-  <div class="barra-seminario" id="barra-seminario" role="status" aria-live="polite"></div>
+  <div class="barra-seminario" id="barra-seminario" role="region" aria-label="Controles do Modo seminário">
+    <p class="texto-seminario" id="texto-seminario" role="status" aria-live="polite"></p>
+    <div class="botoes-seminario">
+      <button type="button" class="botao" id="seminario-anterior">◀ Anterior</button>
+      <button type="button" class="botao" id="seminario-proxima">Próxima ▶</button>
+      <button type="button" class="botao" id="seminario-sair">Sair</button>
+    </div>
+  </div>
 
   <script src="dados.js"></script>
   <script src="caderno_logica.js"></script>

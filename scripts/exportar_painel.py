@@ -180,8 +180,10 @@ def identidade_site(readme: str) -> dict:
     delas faltar, o campo recebe ``NAO_DISPONIVEL`` em vez de um texto inventado.
     """
     def campo(rotulo: str) -> str:
-        m = re.search(rf"^\*\*{rotulo}:\*\*\s*(.+?)\s*$", readme, re.MULTILINE)
-        return m.group(1).strip() if m else NAO_DISPONIVEL
+        # Só a mesma linha: [ \t] em vez de \s, para um campo vazio não capturar a linha seguinte.
+        m = re.search(rf"^\*\*{rotulo}:\*\*[ \t]*([^\r\n]*?)[ \t]*\r?$", readme, re.MULTILINE)
+        valor = m.group(1).strip() if m else ""
+        return valor or NAO_DISPONIVEL
 
     return {"nome": NOME_SITE, "subtitulo": SUBTITULO_SITE, "autor": campo("Autor"), "disciplina": campo("Disciplina")}
 

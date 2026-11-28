@@ -183,3 +183,191 @@ console.log(JSON.stringify({ s1, s2, s3, s4, s5, s6, inalterado: s0,
     assert out["s6"] == out["inalterado"] == {"apresentacao": False, "seminario": False}
     assert out["passos"] == [0, 1, n - 1, -1]
     assert out["texto"].startswith(f"Seminário · tela 1 de {n} · [1:00–3:00] Dados — Placar")
+
+
+# ================================================================ correções da revisão da Parte A
+@pytest.mark.parametrize("readme", [
+    "**Autor:**\n**Disciplina:** Disciplina X\n",
+    "**Autor:**   \n**Disciplina:** Disciplina X\n",
+    "**Autor:**\r\n**Disciplina:** Disciplina X\r\n",
+])
+def test_autor_vazio_nao_copia_a_linha_seguinte(exp, readme) -> None:
+    """Campo ``**Autor:**`` vazio vira NÃO DISPONÍVEL; a leitura fica na mesma linha e não copia a disciplina."""
+    ident = exp.identidade_site(readme)
+    assert ident["autor"] == exp.NAO_DISPONIVEL
+    assert ident["disciplina"] == "Disciplina X"
+
+
+def test_sobre_descreve_holm_por_familia_janela_e_horizonte() -> None:
+    """A seção "Sobre o estudo" descreve o ajuste de Holm por família, janela e horizonte (como em ``e3_t02``)."""
+    js = (DOCS / "caderno.js").read_text(encoding="utf-8")
+    corpo = js.split("function sobre() {", 1)[1].split("\n  }\n", 1)[0]
+    assert "ajuste de Holm por família, janela e horizonte" in corpo
+
+
+def test_barra_do_seminario_tem_botoes_explicitos(html) -> None:
+    """A barra do seminário (fora do menu lateral) tem os botões Anterior, Próxima e Sair, com alvo de toque de 44 px."""
+    barra = html.split('id="barra-seminario"', 1)[1].split("</div>\n  </div>", 1)[0]
+    assert 'id="seminario-anterior"' in barra and "Anterior" in barra
+    assert 'id="seminario-proxima"' in barra and "Próxima" in barra
+    assert 'id="seminario-sair"' in barra and "Sair" in barra
+    lateral = html.split('<aside id="lateral"', 1)[1].split("</aside>", 1)[0]
+    assert "seminario-anterior" not in lateral
+    css = (DOCS / "caderno.css").read_text(encoding="utf-8")
+    assert "min-height: 44px" in css.split("/* Barra fixa embaixo", 1)[1].split("/* ----", 1)[0]
+
+
+def test_teclas_de_modo_ignoram_repeticao() -> None:
+    """Segurar P ou S não alterna o modo de novo: o tratador confere ``ev.repeat``."""
+    js = (DOCS / "caderno.js").read_text(encoding="utf-8")
+    assert 'if (livre && (tecla === "p" || tecla === "s")) { if (!ev.repeat) modo(tecla); }' in js
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js não instalado")
+def test_logica_de_sincronizacao_do_seminario(tmp_path: Path) -> None:
+    """``sincronizarPasso`` segue a seção exibida; fora do roteiro, Anterior e Próxima voltam ao passo sem pular etapa."""
+    script = r"""
+const fs = require("fs");
+globalThis.window = globalThis;
+eval(fs.readFileSync(process.argv[2], "utf-8"));
+const L = window.CadernoLogica;
+const passos = [{ id: "a", secao: "A", tempo: "1:00–3:00", bloco: "X" }, { id: "b", secao: "B", tempo: "3:00–7:00", bloco: "Y" },
+                { id: "c", secao: "C", tempo: "3:00–7:00", bloco: "Y" }];
+console.log(JSON.stringify({
+  noRoteiro: L.sincronizarPasso(passos, "c", 0), fora: L.sincronizarPasso(passos, "zzz", 1),
+  voltaSemPular: [L.passoSeminario(3, 1, 1, true), L.passoSeminario(3, 1, -1, true)],
+  normal: [L.passoSeminario(3, 1, 1, false), L.passoSeminario(3, 1, -1)],
+  textoFora: L.textoPassoSeminario(passos[1], 1, 3, true), textoDentro: L.textoPassoSeminario(passos[1], 1, 3, false) }));
+"""
+    caminho = tmp_path / "teste_sinc.js"
+    caminho.write_text(script, encoding="utf-8")
+    r = subprocess.run([NODE, str(caminho), str(DOCS / "caderno_logica.js")],
+                       capture_output=True, text=True, encoding="utf-8", check=True)
+    out = json.loads(r.stdout)
+    assert out["noRoteiro"] == {"passo": 2, "fora": False}
+    assert out["fora"] == {"passo": 1, "fora": True}
+    assert out["voltaSemPular"] == [1, 1] and out["normal"] == [2, 0]
+    assert "fora do roteiro" in out["textoFora"] and "tela 2 de 3 (B)" in out["textoFora"]
+    assert out["textoDentro"].startswith("Seminário · tela 2 de 3 · [3:00–7:00] Y — B")
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js não instalado")
+def test_secao_repetida_no_roteiro_e_foco_da_barra(tmp_path: Path) -> None:
+    """Seção em mais de um passo: vale o passo atual ou a ocorrência mais próxima (não a primeira às cegas).
+    Botão focado que fica desativado passa o foco ao vizinho (ou a Sair)."""
+    script = r"""
+const fs = require("fs");
+globalThis.window = globalThis;
+eval(fs.readFileSync(process.argv[2], "utf-8"));
+const L = window.CadernoLogica;
+const passos = [{ id: "a" }, { id: "b" }, { id: "a" }, { id: "c" }, { id: "a" }];
+const s = (id, atual) => L.sincronizarPasso(passos, id, atual).passo;
+console.log(JSON.stringify({
+  atual: [s("a", 0), s("a", 2), s("a", 4)], vizinha: [s("a", 3), s("a", 1)], unica: s("c", 0),
+  fora: L.sincronizarPasso(passos, "z", 3),
+  foco: [L.focoBarraSeminario("seminario-proxima", false, true), L.focoBarraSeminario("seminario-anterior", true, false),
+         L.focoBarraSeminario("seminario-proxima", true, true), L.focoBarraSeminario("seminario-proxima", false, false),
+         L.focoBarraSeminario("conteudo", true, true)] }));
+"""
+    caminho = tmp_path / "teste_repetida.js"
+    caminho.write_text(script, encoding="utf-8")
+    r = subprocess.run([NODE, str(caminho), str(DOCS / "caderno_logica.js")],
+                       capture_output=True, text=True, encoding="utf-8", check=True)
+    out = json.loads(r.stdout)
+    assert out["atual"] == [0, 2, 4]          # o passo atual já mostra a seção: fica nele
+    assert out["vizinha"] == [2, 0]           # do passo 3, Voltar para "a" é o passo 2 (não o 0); empate 0/2: o anterior
+    assert out["unica"] == 3 and out["fora"] == {"passo": 3, "fora": True}
+    assert out["foco"] == ["seminario-anterior", "seminario-proxima", "seminario-sair", None, None]
+
+
+def _edge():
+    """Caminho do Edge (``localizar_edge`` de ``scripts/paginar_artigo.py``) ou ``None``."""
+    spec = importlib.util.spec_from_file_location("paginar_artigo_identidade", RAIZ / "scripts" / "paginar_artigo.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo.localizar_edge()
+
+
+# Página auxiliar: carrega o painel num iframe da largura pedida, simula teclas, cliques e o histórico, e grava o estado.
+ROTEIRO_NAVEGADOR = r"""<!doctype html><html><body style="margin:0"><pre id="out"></pre>
+<iframe id="f" src="__URL__#resposta" style="border:0;width:__LARGURA__px;height:700px"></iframe>
+<script>
+const f = document.getElementById("f"), log = {};
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const estado = () => { const d = f.contentDocument, w = f.contentWindow;
+  return { classes: d.body.className, hash: w.location.hash, texto: d.getElementById("texto-seminario").textContent,
+           anterior: d.getElementById("seminario-anterior").disabled, proxima: d.getElementById("seminario-proxima").disabled }; };
+const tecla = (k, repetida) => f.contentDocument.dispatchEvent(new KeyboardEvent("keydown", { key: k, repeat: !!repetida, bubbles: true }));
+const botao = (id) => f.contentDocument.getElementById(id);
+const visivel = (id) => { const d = f.contentDocument, w = f.contentWindow, r = botao(id).getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  return { dentro: r.left >= 0 && r.top >= 0 && r.right <= w.innerWidth && r.bottom <= w.innerHeight,
+           largura: r.width, altura: r.height, toque: d.elementFromPoint(cx, cy) === botao(id) }; };
+f.onload = async () => {
+  try {
+    await espera(800);
+    tecla("s"); await espera(300); log.ligado = estado();
+    tecla("s", true); tecla("s", true); tecla("p", true); await espera(200); log.repeticao = estado();
+    log.botoes = ["seminario-anterior", "seminario-proxima", "seminario-sair"].map(visivel);
+    botao("seminario-proxima").click(); await espera(300); log.proxima1 = estado();
+    botao("seminario-proxima").click(); await espera(300); log.proxima2 = estado();
+    f.contentWindow.history.back(); await espera(500); log.voltar = estado();
+    f.contentWindow.history.forward(); await espera(500); log.avancar = estado();
+    f.contentWindow.location.hash = "#sobre"; await espera(300); log.fora = estado();
+    botao("seminario-proxima").click(); await espera(300); log.retorno = estado();
+    botao("seminario-anterior").click(); await espera(300); log.anterior = estado();
+    const foco = () => (f.contentDocument.activeElement || {}).id || "";
+    botao("seminario-proxima").focus(); botao("seminario-proxima").click(); await espera(300);
+    log.focoProxima = { ...estado(), foco: foco() };
+    for (let k = 0; k < 20 && !botao("seminario-proxima").disabled; k++) { botao("seminario-proxima").click(); await espera(300); }
+    log.focoFim = { ...estado(), foco: foco() };
+    f.contentDocument.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    await espera(300); log.focoSeta = { ...estado(), foco: foco() };
+    botao("seminario-sair").focus(); botao("seminario-sair").click(); await espera(300); log.sair = estado();
+    log.focoSair = foco();
+    tecla("p", true); await espera(200); log.repeticaoP = estado();
+  } catch (e) { log.erro = String(e); }
+  document.getElementById("out").textContent = JSON.stringify(log);
+};
+</script></body></html>"""
+
+
+@pytest.mark.parametrize("largura", [390, 1280])
+def test_seminario_no_navegador_real(tmp_path: Path, html, dados, largura: int) -> None:
+    """No Edge: botões visíveis e tocáveis (inclusive a 390 px), histórico sincronizado e repetição de tecla ignorada."""
+    edge = _edge()
+    if edge is None:
+        pytest.skip("Microsoft Edge não instalado")
+    pagina = tmp_path / "roteiro.html"
+    pagina.write_text(ROTEIRO_NAVEGADOR.replace("__URL__", (DOCS / "index.html").resolve().as_uri())
+                      .replace("__LARGURA__", str(largura)), encoding="utf-8")
+    r = subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+                        "--virtual-time-budget=20000", "--dump-dom", pagina.as_uri()],
+                       capture_output=True, timeout=180, encoding="utf-8", errors="replace")
+    bruto = re.search(r'<pre id="out">(.*?)</pre>', r.stdout, re.DOTALL).group(1)
+    log = json.loads(bruto.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&amp;", "&"))
+    assert "erro" not in log, log.get("erro")
+    ids = [re.search(rf'<h2 id="t-([\w-]+)">{re.escape(p["secao"])}</h2>', html).group(1) for p in dados["seminario"]]
+    n = len(ids)
+    assert n >= 3
+    assert log["ligado"]["classes"] == "apresentacao seminario" and log["ligado"]["hash"] == "#" + ids[0]
+    assert log["ligado"]["anterior"] is True and log["ligado"]["proxima"] is False
+    assert log["repeticao"] == log["ligado"]                      # P e S repetidos não alternam
+    for b in log["botoes"]:                                       # visíveis, inteiros, tocáveis e com 44 px
+        assert b["dentro"] and b["toque"] and b["largura"] >= 44 and b["altura"] >= 44, b
+    assert log["proxima1"]["hash"] == "#" + ids[1] and f"tela 2 de {n}" in log["proxima1"]["texto"]
+    assert log["proxima2"]["hash"] == "#" + ids[2] and f"tela 3 de {n}" in log["proxima2"]["texto"]
+    assert log["voltar"]["hash"] == "#" + ids[1] and f"tela 2 de {n}" in log["voltar"]["texto"]
+    assert log["avancar"]["hash"] == "#" + ids[2] and f"tela 3 de {n}" in log["avancar"]["texto"]
+    assert "fora do roteiro" in log["fora"]["texto"]
+    assert log["fora"]["proxima"] is False and log["fora"]["anterior"] is False
+    assert log["retorno"]["hash"] == "#" + ids[2] and f"tela 3 de {n}" in log["retorno"]["texto"]   # não pula etapa
+    assert log["anterior"]["hash"] == "#" + ids[1]
+    # Foco de teclado: segue no botão ao navegar; na última tela passa a Anterior; a seta funciona com o foco na barra.
+    assert log["focoProxima"]["hash"] == "#" + ids[2] and log["focoProxima"]["foco"] == "seminario-proxima"
+    assert log["focoFim"]["hash"] == "#" + ids[-1] and log["focoFim"]["proxima"] is True
+    assert log["focoFim"]["foco"] == "seminario-anterior"
+    assert log["focoSeta"]["hash"] == "#" + ids[-2] and log["focoSeta"]["foco"] == "seminario-anterior"
+    assert log["sair"]["classes"] == "" and log["sair"]["texto"] == ""
+    assert log["focoSair"] == "conteudo"
+    assert log["repeticaoP"]["classes"] == ""

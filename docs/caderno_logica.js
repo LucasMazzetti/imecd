@@ -195,14 +195,46 @@
     return e;
   }
 
-  /** Índice do passo do seminário depois de avançar (delta = +1) ou voltar (−1), preso ao intervalo [0, n − 1]; −1 sem passos. */
-  function passoSeminario(n, i, delta) {
+  /**
+   * Índice do passo do seminário depois de avançar (delta = +1) ou voltar (−1), preso ao intervalo [0, n − 1]; −1 sem passos.
+   * Com ``fora`` verdadeiro (a seção exibida não é a do passo i, por exemplo após o Voltar do navegador ou o menu),
+   * Anterior e Próxima primeiro devolvem ao passo i, sem pular etapa.
+   */
+  function passoSeminario(n, i, delta, fora) {
     if (!n) return -1;
-    return Math.max(0, Math.min(n - 1, i + delta));
+    return Math.max(0, Math.min(n - 1, fora ? i : i + delta));
+  }
+
+  /**
+   * Sincroniza o passo com a seção exibida (endereço #id): devolve {passo, fora}. Se a seção é um passo do roteiro,
+   * o passo passa a ser ela; se não é, o passo anterior é mantido e ``fora`` fica verdadeiro.
+   * Se a mesma seção aparece em mais de um passo, vale o passo atual (quando é um deles); senão, a ocorrência
+   * mais próxima do passo atual (a adjacente, no Voltar/Avançar), e no empate a anterior.
+   */
+  function sincronizarPasso(passos, idSecao, passoAtual) {
+    let melhor = -1;
+    passos.forEach((p, i) => {
+      if (p.id !== idSecao) return;
+      if (melhor < 0 || Math.abs(i - passoAtual) < Math.abs(melhor - passoAtual)) melhor = i;
+    });
+    return melhor >= 0 ? { passo: melhor, fora: false } : { passo: passoAtual, fora: true };
+  }
+
+  /**
+   * Para onde levar o foco de teclado na barra do seminário quando o botão focado fica desativado
+   * (Próxima na última tela, Anterior na primeira): para o outro botão de navegação, ou para Sair. ``null`` = manter.
+   */
+  function focoBarraSeminario(focado, anteriorDesativado, proximaDesativado) {
+    if (focado === "seminario-proxima" && proximaDesativado) return anteriorDesativado ? "seminario-sair" : "seminario-anterior";
+    if (focado === "seminario-anterior" && anteriorDesativado) return proximaDesativado ? "seminario-sair" : "seminario-proxima";
+    return null;
   }
 
   /** Texto da barra do Modo Seminário: posição no roteiro, tempo e bloco do roteiro falado e a seção exibida. */
-  function textoPassoSeminario(passo, i, n) {
+  function textoPassoSeminario(passo, i, n, fora) {
+    if (fora) {
+      return "Seminário · seção fora do roteiro · Anterior ou Próxima voltam à tela " + (i + 1) + " de " + n + " (" + passo.secao + ")";
+    }
     return "Seminário · tela " + (i + 1) + " de " + n + " · [" + passo.tempo + "] " + passo.bloco + " — " + passo.secao +
       " · → avança, ← volta, S encerra";
   }
@@ -210,7 +242,7 @@
   const api = {
     MESES, fmt, fmtInt, fmtMes, nomeModelo, nomeRecorte, linhasPlacar, metrica, vereditoDec016, contarVereditos, faixa,
     linhasDM, casosPerdaAbsoluta, seriePrevisao, indiceMes, somarMeses, simularOrigem, janelaTreino, corDivergente,
-    compararAncora, alternarModos, passoSeminario, textoPassoSeminario,
+    compararAncora, alternarModos, passoSeminario, sincronizarPasso, focoBarraSeminario, textoPassoSeminario,
   };
   raiz.CadernoLogica = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
