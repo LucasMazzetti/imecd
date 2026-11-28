@@ -221,6 +221,19 @@
   }
 
   /**
+   * Passo ao voltar/avançar no histórico. ``guardado`` é o índice gravado na entrada do histórico (history.state)
+   * quando o seminário navegou até ela: se ainda aponta para a seção exibida, é restaurado exatamente (resolve
+   * seções repetidas, como A → B → A e A → A → B). Sem índice válido (entrada criada pelo menu ou pelo endereço),
+   * vale ``sincronizarPasso``.
+   */
+  function restaurarPasso(passos, idSecao, passoAtual, guardado) {
+    if (Number.isInteger(guardado) && guardado >= 0 && guardado < passos.length && passos[guardado].id === idSecao) {
+      return { passo: guardado, fora: false };
+    }
+    return sincronizarPasso(passos, idSecao, passoAtual);
+  }
+
+  /**
    * Para onde levar o foco de teclado na barra do seminário quando o botão focado fica desativado
    * (Próxima na última tela, Anterior na primeira): para o outro botão de navegação, ou para Sair. ``null`` = manter.
    */
@@ -242,7 +255,7 @@
   const api = {
     MESES, fmt, fmtInt, fmtMes, nomeModelo, nomeRecorte, linhasPlacar, metrica, vereditoDec016, contarVereditos, faixa,
     linhasDM, casosPerdaAbsoluta, seriePrevisao, indiceMes, somarMeses, simularOrigem, janelaTreino, corDivergente,
-    compararAncora, alternarModos, passoSeminario, sincronizarPasso, focoBarraSeminario, textoPassoSeminario,
+    compararAncora, alternarModos, passoSeminario, sincronizarPasso, restaurarPasso, focoBarraSeminario, textoPassoSeminario,
   };
   raiz.CadernoLogica = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

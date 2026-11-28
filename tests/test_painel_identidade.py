@@ -280,6 +280,35 @@ console.log(JSON.stringify({
     assert out["foco"] == ["seminario-anterior", "seminario-proxima", "seminario-sair", None, None]
 
 
+@pytest.mark.skipif(NODE is None, reason="Node.js não instalado")
+def test_restaurar_passo_pelo_indice_do_historico(tmp_path: Path) -> None:
+    """O índice gravado na entrada do histórico é restaurado exatamente quando ainda aponta para a seção exibida;
+    sem índice válido, vale ``sincronizarPasso`` (ocorrência mais próxima)."""
+    script = r"""
+const fs = require("fs");
+globalThis.window = globalThis;
+eval(fs.readFileSync(process.argv[2], "utf-8"));
+const L = window.CadernoLogica;
+const passos = [{ id: "a" }, { id: "b" }, { id: "a" }, { id: "a" }, { id: "c" }];
+const r = (id, atual, g) => L.restaurarPasso(passos, id, atual, g);
+console.log(JSON.stringify({
+  exato: [r("a", 1, 0), r("a", 1, 2), r("a", 2, 3), r("a", 4, 2)],
+  semIndice: [r("a", 1, undefined), r("a", 4, null), r("c", 0, undefined)],
+  invalido: [r("a", 1, 1), r("a", 1, 9), r("a", 1, -1), r("a", 1, 2.5), r("a", 4, "0")],
+  fora: r("z", 3, 0) }));
+"""
+    caminho = tmp_path / "teste_restaurar.js"
+    caminho.write_text(script, encoding="utf-8")
+    r = subprocess.run([NODE, str(caminho), str(DOCS / "caderno_logica.js")],
+                       capture_output=True, text=True, encoding="utf-8", check=True)
+    out = json.loads(r.stdout)
+    assert [x["passo"] for x in out["exato"]] == [0, 2, 3, 2]       # A → B → A e A → A: o passo exato
+    assert all(x["fora"] is False for x in out["exato"])
+    assert [x["passo"] for x in out["semIndice"]] == [0, 3, 4]        # sem índice: a ocorrência mais próxima
+    assert [x["passo"] for x in out["invalido"]] == [0, 0, 0, 0, 3]   # índice que não aponta para a seção: ignorado
+    assert out["fora"] == {"passo": 3, "fora": True}
+
+
 def _edge():
     """Caminho do Edge (``localizar_edge`` de ``scripts/paginar_artigo.py``) ou ``None``."""
     spec = importlib.util.spec_from_file_location("paginar_artigo_identidade", RAIZ / "scripts" / "paginar_artigo.py")
@@ -371,3 +400,71 @@ def test_seminario_no_navegador_real(tmp_path: Path, html, dados, largura: int) 
     assert log["sair"]["classes"] == "" and log["sair"]["texto"] == ""
     assert log["focoSair"] == "conteudo"
     assert log["repeticaoP"]["classes"] == ""
+
+
+# Painel com roteiro de teste A, B, A, A, C: avança até o fim, volta 4 vezes, avança 4 vezes e grava cada estado;
+# depois encerra o modo pelas teclas P e S com o foco num botão da barra.
+ROTEIRO_REPETIDO = r"""<!doctype html><html><body style="margin:0"><pre id="out"></pre>
+<iframe id="f" src="__URL__#resposta" style="border:0;width:1280px;height:700px"></iframe>
+<script>
+const f = document.getElementById("f"), log = { ida: [], volta: [], avanco: [] };
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const d = () => f.contentDocument, w = () => f.contentWindow;
+const estado = () => ({ classes: d().body.className, hash: w().location.hash, ativa: d().querySelector(".secao.ativa").id,
+  texto: d().getElementById("texto-seminario").textContent, foco: (d().activeElement || {}).id || "" });
+const tecla = (k) => (d().activeElement || d()).dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+const botao = (id) => d().getElementById(id);
+f.onload = async () => {
+  try {
+    await espera(800);
+    tecla("s"); await espera(300); log.ida.push(estado());
+    for (let k = 0; k < 4; k++) { botao("seminario-proxima").click(); await espera(300); log.ida.push(estado()); }
+    for (let k = 0; k < 4; k++) { w().history.back(); await espera(500); log.volta.push(estado()); }
+    for (let k = 0; k < 4; k++) { w().history.forward(); await espera(500); log.avanco.push(estado()); }
+    botao("seminario-anterior").focus(); tecla("p"); await espera(300); log.saidaP = estado();
+    tecla("s"); await espera(300); botao("seminario-proxima").focus(); tecla("s"); await espera(300); log.saidaS = estado();
+  } catch (e) { log.erro = String(e); }
+  document.getElementById("out").textContent = JSON.stringify(log);
+};
+</script></body></html>"""
+
+
+def test_historico_restaura_o_passo_exato_com_secao_repetida(tmp_path: Path, html, dados) -> None:
+    """No Edge, com roteiro A → B → A → A → C (o #id não muda de A para A): Voltar e Avançar restauram a tela exata;
+    encerrar o modo pelas teclas P ou S leva o foco ao conteúdo (como o botão Sair)."""
+    edge = _edge()
+    if edge is None:
+        pytest.skip("Microsoft Edge não instalado")
+    reais = dados["seminario"]
+    assert len(reais) >= 3
+    roteiro = [reais[0], reais[1], reais[0], reais[0], reais[2]]   # cópias de passos reais: nenhum número novo
+    painel = tmp_path / "painel"
+    painel.mkdir()
+    for nome in ("index.html", "caderno.css", "caderno.js", "caderno_logica.js"):
+        shutil.copy(DOCS / nome, painel / nome)
+    copia = dict(dados, seminario=roteiro)
+    (painel / "dados.js").write_text("window.DADOS_CADERNO = " + json.dumps(copia, ensure_ascii=False) + ";\n",
+                                     encoding="utf-8")
+    pagina = tmp_path / "repetido.html"
+    pagina.write_text(ROTEIRO_REPETIDO.replace("__URL__", (painel / "index.html").as_uri()), encoding="utf-8")
+    r = subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+                        "--virtual-time-budget=30000", "--dump-dom", pagina.as_uri()],
+                       capture_output=True, timeout=180, encoding="utf-8", errors="replace")
+    bruto = re.search(r'<pre id="out">(.*?)</pre>', r.stdout, re.DOTALL).group(1)
+    log = json.loads(bruto.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&amp;", "&"))
+    assert "erro" not in log, log.get("erro")
+    ids = [re.search(rf'<h2 id="t-([\w-]+)">{re.escape(p["secao"])}</h2>', html).group(1) for p in roteiro]
+    n = len(roteiro)
+
+    def confere(registro, k):
+        assert registro["hash"] == "#" + ids[k] and registro["ativa"] == ids[k], (k, registro)
+        assert f"tela {k + 1} de {n}" in registro["texto"], (k, registro["texto"])
+
+    for k, registro in enumerate(log["ida"]):              # telas 1..5
+        confere(registro, k)
+    for k, registro in zip([3, 2, 1, 0], log["volta"]):     # Voltar: 4 (A, mesmo #id), 3 (A), 2 (B), 1 (A)
+        confere(registro, k)
+    for k, registro in zip([1, 2, 3, 4], log["avanco"]):    # Avançar: 2 (B), 3 (A), 4 (A, mesmo #id), 5 (C)
+        confere(registro, k)
+    assert log["saidaP"]["classes"] == "" and log["saidaP"]["foco"] == "conteudo"
+    assert log["saidaS"]["classes"] == "" and log["saidaS"]["foco"] == "conteudo"

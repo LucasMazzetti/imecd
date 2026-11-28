@@ -847,17 +847,6 @@
       document.body.classList.remove("menu-aberto");
       $("abrir-menu").setAttribute("aria-expanded", "false");
     };
-    // Quem navega pela barra do seminário (Tab + Enter, ou setas com o foco nela) continua com o foco no botão;
-    // nos demais casos, vai ao conteúdo. O navegador tira o foco ao ir a um #fragmento, por isso o botão é
-    // guardado em focoPendente antes de trocar o endereço.
-    let focoPendente = null;
-    window.addEventListener("hashchange", () => {
-      const alvo = focoPendente || ($("barra-seminario").contains(document.activeElement) ? document.activeElement : null);
-      focoPendente = null;
-      ativar();
-      (alvo && !alvo.disabled ? alvo : $("conteudo")).focus({ preventScroll: true });
-      window.scrollTo(0, 0);
-    });
     ativar();
     $("abrir-menu").onclick = () => {
       const aberto = document.body.classList.toggle("menu-aberto");
@@ -872,7 +861,31 @@
     }).filter(Boolean);
     let estado = { apresentacao: false, seminario: false }, passo = 0, fora = false;
     const n = passos.length;
-    // navegar = true: leva a página ao passo (cria uma entrada no histórico); false: só redesenha a barra.
+    // Quem navega pela barra do seminário (Tab + Enter, ou setas com o foco nela) continua com o foco no botão;
+    // nos demais casos, vai ao conteúdo. O navegador pode tirar o foco ao ir a um #fragmento, por isso o botão é
+    // guardado em focoPendente antes de trocar o endereço.
+    let focoPendente = null;
+    // Mudança de endereço: Voltar/Avançar (popstate; entre ocorrências seguidas da mesma seção o #id não muda e
+    // só há popstate), menu ou endereço digitado (hashchange) e os passos do seminário (pushState, chamada direta).
+    // Pode rodar duas vezes para a mesma mudança (popstate + hashchange): o resultado é o mesmo.
+    const aoMudarEndereco = () => {
+      const alvo = focoPendente || ($("barra-seminario").contains(document.activeElement) ? document.activeElement : null);
+      focoPendente = null;
+      ativar();
+      if (estado.seminario && n) {
+        // O passo acompanha a seção exibida; o índice gravado na entrada do histórico é restaurado exatamente.
+        const exibida = document.querySelector(".secao.ativa");
+        const guardado = history.state ? history.state.passoSeminario : undefined;
+        ({ passo, fora } = L.restaurarPasso(passos, exibida ? exibida.id : "", passo, guardado));
+        aplicar(false);
+      }
+      (alvo && !alvo.disabled ? alvo : $("conteudo")).focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("popstate", aoMudarEndereco);
+    window.addEventListener("hashchange", aoMudarEndereco);
+    // navegar: "nova" cria uma entrada no histórico com o índice do passo (mesmo se o #id não muda, como em A → A);
+    // "marcar" só grava o índice na entrada atual; false só redesenha a barra.
     const aplicar = (navegar) => {
       document.body.classList.toggle("apresentacao", estado.apresentacao);
       document.body.classList.toggle("seminario", estado.seminario);
@@ -886,31 +899,37 @@
       // Um botão desativado perde o foco: passa-o ao vizinho para o teclado não "cair" no início da página.
       const destino = ativo && L.focoBarraSeminario(focado, $("seminario-anterior").disabled, $("seminario-proxima").disabled);
       if (destino) $(destino).focus({ preventScroll: true });
-      if (navegar && ativo && location.hash !== "#" + passos[passo].id) {
-        if ($("barra-seminario").contains(document.activeElement)) focoPendente = document.activeElement;
-        location.hash = "#" + passos[passo].id;
+      if (navegar && ativo) {
+        const destinoHash = "#" + passos[passo].id;
+        if (navegar === "marcar" && location.hash === destinoHash) {
+          history.replaceState({ ...(history.state || {}), passoSeminario: passo }, "", destinoHash);
+        } else {
+          if ($("barra-seminario").contains(document.activeElement)) focoPendente = document.activeElement;
+          history.pushState({ passoSeminario: passo }, "", destinoHash);
+          aoMudarEndereco();
+        }
       }
     };
-    const modo = (tecla) => {
-      const antes = estado.seminario;
+    // Ao encerrar um modo pelo teclado (P, S) ou por Sair, a barra some e o foco iria ao body: ele vai ao
+    // conteúdo. Pelos botões P e S do menu (manterFoco), o foco fica no próprio botão.
+    const modo = (tecla, manterFoco) => {
+      const antes = { ...estado };
       estado = L.alternarModos(estado, tecla);
-      if (estado.seminario && !antes) { passo = 0; fora = false; }
-      aplicar(estado.seminario && !antes);
+      if (estado.seminario && !antes.seminario) { passo = 0; fora = false; }
+      aplicar(estado.seminario && !antes.seminario ? "marcar" : false);
+      const encerrou = (antes.apresentacao && !estado.apresentacao) || (antes.seminario && !estado.seminario);
+      if (encerrou && !manterFoco) $("conteudo").focus({ preventScroll: true });
     };
-    const mover = (delta) => { passo = L.passoSeminario(n, passo, delta, fora); fora = false; aplicar(true); };
-    // Voltar/Avançar do navegador, menu ou endereço digitado: o passo acompanha a seção exibida.
-    window.addEventListener("hashchange", () => {
-      if (!estado.seminario || !n) return;
-      const exibida = document.querySelector(".secao.ativa");
-      ({ passo, fora } = L.sincronizarPasso(passos, exibida ? exibida.id : "", passo));
-      aplicar(false);
-    });
-    $("botao-apresentacao").onclick = () => modo("p");
-    $("botao-seminario").onclick = () => modo("s");
+    const mover = (delta) => {
+      const novo = L.passoSeminario(n, passo, delta, fora);
+      if (novo === passo && !fora) return;          // já no início ou no fim: não cria entrada repetida no histórico
+      passo = novo; fora = false; aplicar("nova");
+    };
+    $("botao-apresentacao").onclick = () => modo("p", true);
+    $("botao-seminario").onclick = () => modo("s", true);
     $("seminario-anterior").onclick = () => mover(-1);
     $("seminario-proxima").onclick = () => mover(1);
-    // Ao sair, a barra some: o foco vai ao conteúdo em vez de se perder.
-    $("seminario-sair").onclick = () => { if (estado.seminario) { modo("s"); $("conteudo").focus({ preventScroll: true }); } };
+    $("seminario-sair").onclick = () => { if (estado.seminario) modo("s"); };
     document.addEventListener("keydown", (ev) => {
       const tag = (ev.target.tagName || "").toLowerCase();
       const livre = !["input", "select", "textarea"].includes(tag) && !ev.ctrlKey && !ev.metaKey && !ev.altKey;
