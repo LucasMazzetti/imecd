@@ -1,4 +1,4 @@
-"""Exporta os dados do Caderno do IPCA v3 para `docs/dados.js` e copia as figuras para `docs/figuras/`.
+"""Exporta os dados do painel (nome do site: ``NOME_SITE``) para `docs/dados.js` e copia as figuras para `docs/figuras/`.
 
 Uso, a partir da raiz do repositório (PowerShell):
 
@@ -78,7 +78,12 @@ FONTES_CONTEXTO = {
     "readme": Path("README.md"),
     "registro_ia": Path("docs") / "registro_uso_ia.md",
     "literatura": Path("article") / "literatura_comparada.md",
+    "roteiro": Path("article") / "seminario" / "roteiro_falado.md",
 }
+# Identidade do painel: o nome aparece em um único lugar (esta constante) e chega à página por dados.js.
+NOME_SITE = "Observatório de Inflação e Renda"
+SUBTITULO_SITE = "Previsão da inflação mensal brasileira (IPCA) fora da amostra · protocolo P3"
+NAO_DISPONIVEL = "NÃO DISPONÍVEL"
 DESTINO = Path("docs")
 ARQ_DADOS_JS = DESTINO / "dados.js"
 PASTA_FIGURAS_PAINEL = DESTINO / "figuras"
@@ -168,6 +173,36 @@ def ler_fontes(raiz: Path = RAIZ) -> dict:
 
 
 # ===================================================================== extração de textos
+def identidade_site(readme: str) -> dict:
+    """Nome e subtítulo do painel (constantes ``NOME_SITE`` e ``SUBTITULO_SITE``) e a autoria lida do README.
+
+    A autoria vem das linhas ``**Autor:** …`` e ``**Disciplina:** …`` do ``README.md``; se uma
+    delas faltar, o campo recebe ``NAO_DISPONIVEL`` em vez de um texto inventado.
+    """
+    def campo(rotulo: str) -> str:
+        m = re.search(rf"^\*\*{rotulo}:\*\*\s*(.+?)\s*$", readme, re.MULTILINE)
+        return m.group(1).strip() if m else NAO_DISPONIVEL
+
+    return {"nome": NOME_SITE, "subtitulo": SUBTITULO_SITE, "autor": campo("Autor"), "disciplina": campo("Disciplina")}
+
+
+def roteiro_seminario(roteiro: str) -> list[dict]:
+    """Passos do Modo Seminário: as seções do painel citadas nos blocos de ``article/seminario/roteiro_falado.md``.
+
+    Cada cabeçalho ``## [m:ss–m:ss] Bloco (… painel, seção "X")`` ou ``… seções "X", "Y" e "Z")``
+    gera um passo por seção, na ordem do roteiro, com o tempo e o nome do bloco. Blocos só com
+    slides não geram passo. A página associa o título de cada passo ao ``h2`` da seção.
+    """
+    passos = []
+    for m in re.finditer(r"^## \[([^\]]+)\] (.+?) \((.+)\)\s*$", roteiro, re.MULTILINE):
+        tempo, bloco, apoio = m.groups()
+        if "painel" not in apoio:
+            continue
+        for titulo in re.findall(r'"([^"]+)"', apoio.split("painel", 1)[1]):
+            passos.append({"tempo": tempo, "bloco": bloco.strip(), "secao": titulo})
+    return passos
+
+
 def texto_dec016(plano: str) -> dict:
     """Texto literal da DEC-016 (Seção 5 do plano), sem marcação Markdown, e o nível ``NIVEL_DEC016``."""
     bloco = plano.split("### DEC-016", 1)[1].split("\n### ", 1)[0]
@@ -314,7 +349,9 @@ def montar_dados(fontes: dict, raiz: Path = RAIZ) -> dict:
     col_total = desc.columns[0]
     media_mes = fontes["s10_media_mes"].rename(columns={fontes["s10_media_mes"].columns[0]: "mes"})
     return {
-        "versao": "Caderno do IPCA v3 (Etapa 3, protocolo P3)",
+        "versao": f"{NOME_SITE} (protocolo P3)",
+        "identidade": identidade_site(fontes["readme"]),
+        "seminario": roteiro_seminario(fontes["roteiro"]),
         "modelos": list(MODELOS_P3),
         "nomes": NOMES_SECAO_6_4,
         "nomes_curtos": dict(NOMES_ARTIGO),
@@ -416,6 +453,7 @@ def conferir_dados(dados: dict, fontes: dict, raiz: Path = RAIZ) -> None:
     assert dados["dec016"]["sem_evidencia"] in dados["dec016"]["linhas"][-1] or any(
         dados["dec016"]["sem_evidencia"] in l for l in dados["dec016"]["linhas"])
     assert all("NÃO VERIFICAD" not in json.dumps(r, ensure_ascii=False) for r in dados["referencias_metodo"])
+    assert dados["identidade"]["nome"] == NOME_SITE and dados["seminario"], "identidade ou roteiro do seminário ausente"
 
 
 # ================================================================================== gravação

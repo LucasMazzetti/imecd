@@ -35,7 +35,7 @@ Outros comandos úteis:
 
 ```powershell
 python -m pytest -q                        # suíte de testes (cerca de 20 minutos)
-python scripts\exportar_painel.py          # atualiza o painel em docs/ (Caderno do IPCA v3)
+python scripts\exportar_painel.py          # atualiza o painel em docs/ (Observatório de Inflação e Renda)
 python scripts\montar_tabelas_rascunho.py  # sincroniza as tabelas do rascunho e do artigo final
 python scripts\paginar_artigo.py           # prévia ABNT do artigo e contagem de páginas
 python scripts\gerar_seminario.py          # slides, PDF de reserva do painel e conferência dos ensaios
@@ -48,11 +48,11 @@ python scripts\conferir_encerramento.py    # pendências para a release final (W
 - `src/imecd/`: dados, atributos, protocolo, benchmarks, econometria, ML, inferência, avaliação e figuras.
 - `results/`: previsões (`predictions/`), tabelas (`tables/`), figuras (`figures/`) e a entrega congelada da Semana 10 (`semana10/`).
 - `notebooks/`: Semana 10 (congelado) e `02_etapa3_robustez.ipynb` (leitura da Etapa 3).
-- `docs/`: painel Caderno do IPCA v3 (`index.html`), plano, diário de decisões e registro de uso de IA.
+- `docs/`: painel Observatório de Inflação e Renda (`index.html`; nome definido em `NOME_SITE`, `scripts/exportar_painel.py`), plano, diário de decisões e registro de uso de IA.
 
 Painel: abrir docs\index.html
 
-**Como abrir o painel:** dê dois cliques em `docs/index.html` (abre no navegador, funciona sem internet; tecla P liga o modo apresentação). Depois de publicar o repositório, o mesmo painel pode ser servido pelo GitHub Pages a partir da pasta `docs/` (Settings → Pages → branch principal, pasta `/docs`).
+**Como abrir o painel:** dê dois cliques em `docs/index.html` (abre no navegador, funciona sem internet; tecla P liga o modo apresentação; tecla S liga o modo seminário, que percorre as telas citadas no roteiro do seminário). Depois de publicar o repositório, o mesmo painel pode ser servido pelo GitHub Pages a partir da pasta `docs/` (Settings → Pages → branch principal, pasta `/docs`).
 - `article/`: rascunho, artigo final (versão de trabalho), literatura comparada, revisão por pares e seminário.
 
 ## Situação da Entrega Final

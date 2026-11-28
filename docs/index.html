@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Caderno do IPCA v3 — Machine learning × modelos tradicionais na previsão da inflação</title>
+  <!-- O nome do site vem de dados.js (NOME_SITE em scripts/exportar_painel.py); caderno.js preenche o título. -->
+  <title>Painel</title>
   <link rel="stylesheet" href="caderno.css">
 </head>
 <body>
@@ -11,12 +12,12 @@
 
   <div class="topo-movel">
     <button class="botao" id="abrir-menu" aria-expanded="false" aria-controls="lateral">Menu</button>
-    <span>Caderno do IPCA</span>
+    <span data-nome-site></span>
   </div>
 
-  <aside id="lateral" aria-label="Navegação do caderno">
-    <p class="marca">Caderno do IPCA</p>
-    <p class="marca-sub">v3 · Etapa 3 · protocolo P3</p>
+  <aside id="lateral" aria-label="Navegação do painel">
+    <p class="marca" data-nome-site></p>
+    <p class="marca-sub" id="subtitulo-site"></p>
     <nav>
       <ol>
         <li><a href="#resposta">Resposta</a></li>
@@ -29,9 +30,11 @@
         <li><a href="#ancora">Âncora e histórico</a></li>
         <li><a href="#extensao">Extensão: território e renda</a></li>
         <li><a href="#reprodutibilidade">Reprodutibilidade e fontes</a></li>
+        <li><a href="#sobre">Sobre o estudo</a></li>
       </ol>
     </nav>
     <button class="botao" id="botao-apresentacao" aria-pressed="false">Modo apresentação (P)</button>
+    <button class="botao" id="botao-seminario" aria-pressed="false">Modo seminário (S)</button>
     <p class="lateral-rodape">Todos os números vêm de <code>dados.js</code>, gerado de <code>results/</code> por
       <code>scripts/exportar_painel.py</code>. Funciona sem internet.</p>
   </aside>
@@ -233,10 +236,31 @@
       <h3>Arquivos lidos pelo painel</h3>
       <div class="tabela-rolavel" id="tabela-fontes"></div>
     </section>
+
+    <!-- 11 =========================================================== SOBRE O ESTUDO -->
+    <section id="sobre" class="secao" aria-labelledby="t-sobre">
+      <p class="sobre">Contexto</p>
+      <h2 id="t-sobre">Sobre o estudo</h2>
+      <p class="frase-resposta" id="frase-sobre"></p>
+      <div class="grade">
+        <div class="c6 cartao leitura" id="sobre-desenho"></div>
+        <div class="c6 cartao leitura" id="sobre-limites"></div>
+      </div>
+      <h3>Critério de decisão</h3>
+      <div class="regra" id="regra-dec016-sobre" aria-label="Texto literal da DEC-016"></div>
+      <div class="grade">
+        <div class="c6 cartao leitura" id="sobre-uso"></div>
+        <div class="c6 cartao leitura" id="sobre-autoria"></div>
+      </div>
+    </section>
   </main>
 
-  <footer>Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737). Nenhum modelo é estimado no navegador.</footer>
+  <footer>
+    <p>Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737). Nenhum modelo é estimado no navegador.</p>
+    <p class="autoria" id="rodape-autoria"></p>
+  </footer>
   <div class="aviso-apresentacao" aria-hidden="true">Modo apresentação — tecla P para sair</div>
+  <div class="barra-seminario" id="barra-seminario" role="status" aria-live="polite"></div>
 
   <script src="dados.js"></script>
   <script src="caderno_logica.js"></script>

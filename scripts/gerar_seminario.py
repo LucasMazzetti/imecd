@@ -9,7 +9,7 @@ Saídas em ``article/seminario/build/`` (pasta ignorada pelo git):
 - ``slides.html`` e ``slides.pdf``: 9 slides 16:9 na ordem da Seção 11.1 e 1 slide de reserva,
   com os números lidos dos CSVs de ``results/`` (nenhum número digitado à mão) e as figuras
   de ``results/figures/``;
-- ``painel_reserva.pdf``: capturas das seções-chave do Caderno do IPCA v3 (``docs/index.html``),
+- ``painel_reserva.pdf``: capturas das seções-chave do painel (``docs/index.html``),
   o "plano B" do seminário (Seção 10.3). Os atalhos (``ABAS_RESERVA``) são conferidos contra os
   ids das seções do painel; atalho inexistente interrompe a geração com erro.
 

@@ -1,4 +1,4 @@
-// Caderno do IPCA v3 — lógica pura (sem DOM), testada via Node (tests/test_frontend_p3.py e tests/test_painel_v3.py).
+// Painel de resultados (nome do site: NOME_SITE em scripts/exportar_painel.py) — lógica pura (sem DOM), testada via Node (tests/test_frontend_p3.py e tests/test_painel_v3.py).
 // Regras: só reexibe e organiza os números de window.DADOS_CADERNO (gerado de results/ por
 // scripts/exportar_painel.py); não recalcula modelos, métricas nem testes; o veredito da DEC-016
 // vem pronto dos dados e nunca é inferido aqui.
@@ -178,10 +178,39 @@
     return { linhas: linhas, maior_diferenca: Math.max(...difs) };
   }
 
+  /**
+   * Modos de exibição após uma tecla ("p" ou "s"). O Modo Seminário é o Modo Apresentação com um roteiro:
+   * S liga os dois juntos e, ao sair, desliga os dois; P alterna a apresentação e, se ela for desligada
+   * durante o seminário, o seminário também termina. Devolve um novo objeto {apresentacao, seminario}.
+   */
+  function alternarModos(estado, tecla) {
+    const e = { apresentacao: !!estado.apresentacao, seminario: !!estado.seminario };
+    if (tecla === "s") {
+      e.seminario = !e.seminario;
+      e.apresentacao = e.seminario;
+    } else if (tecla === "p") {
+      e.apresentacao = !e.apresentacao;
+      if (!e.apresentacao) e.seminario = false;
+    }
+    return e;
+  }
+
+  /** Índice do passo do seminário depois de avançar (delta = +1) ou voltar (−1), preso ao intervalo [0, n − 1]; −1 sem passos. */
+  function passoSeminario(n, i, delta) {
+    if (!n) return -1;
+    return Math.max(0, Math.min(n - 1, i + delta));
+  }
+
+  /** Texto da barra do Modo Seminário: posição no roteiro, tempo e bloco do roteiro falado e a seção exibida. */
+  function textoPassoSeminario(passo, i, n) {
+    return "Seminário · tela " + (i + 1) + " de " + n + " · [" + passo.tempo + "] " + passo.bloco + " — " + passo.secao +
+      " · → avança, ← volta, S encerra";
+  }
+
   const api = {
     MESES, fmt, fmtInt, fmtMes, nomeModelo, nomeRecorte, linhasPlacar, metrica, vereditoDec016, contarVereditos, faixa,
     linhasDM, casosPerdaAbsoluta, seriePrevisao, indiceMes, somarMeses, simularOrigem, janelaTreino, corDivergente,
-    compararAncora,
+    compararAncora, alternarModos, passoSeminario, textoPassoSeminario,
   };
   raiz.CadernoLogica = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

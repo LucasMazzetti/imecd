@@ -140,7 +140,7 @@ def test_javascript_nao_decide_superioridade() -> None:
 
 # ============================================================================ página
 def test_pagina_estatica_offline_com_navegacao_v3() -> None:
-    """``index.html`` carrega só arquivos locais e tem as 10 seções do painel v3 (que substituem as 8 abas da Seção 10.2)."""
+    """``index.html`` carrega só arquivos locais e tem as 11 seções do painel (as 10 do v3, que substituem as 8 abas da Seção 10.2, e "Sobre o estudo")."""
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     assert re.findall(r'<script src="([^"]+)"', html) == ["dados.js", "caderno_logica.js", "caderno.js"]
     assert "http://" not in html and "https://" not in html
@@ -151,7 +151,7 @@ def test_pagina_estatica_offline_com_navegacao_v3() -> None:
     assert re.findall(r'<a href="#[\w-]+">([^<]+)</a>', nav) == [
         "Resposta", "A série do IPCA", "Como uma previsão é feita", "Previsões", "Placar",
         "As diferenças são significativas?", "Diagnósticos", "Âncora e histórico", "Extensão: território e renda",
-        "Reprodutibilidade e fontes"]
+        "Reprodutibilidade e fontes", "Sobre o estudo"]
 
 
 def test_aviso_da_extensao_igual_a_secao_10_4(exp) -> None:

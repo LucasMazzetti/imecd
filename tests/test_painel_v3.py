@@ -190,11 +190,11 @@ def test_extensao_com_selo_nao_avaliada() -> None:
 
 
 def test_secoes_na_ordem_pedida() -> None:
-    """A navegação lateral tem as 10 seções, na ordem da arquitetura do painel v3."""
+    """A navegação lateral tem as 10 seções do painel v3, na ordem da arquitetura, seguidas de "Sobre o estudo"."""
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     nav = html.split("<nav>", 1)[1].split("</nav>", 1)[0]
     assert re.findall(r'href="#([\w-]+)"', nav) == ["resposta", "serie", "previsao-feita", "previsoes", "placar",
-                                                     "significancia", "diagnosticos", "ancora", "extensao", "reprodutibilidade"]
+                                                     "significancia", "diagnosticos", "ancora", "extensao", "reprodutibilidade", "sobre"]
     for secao in re.findall(r'href="#([\w-]+)"', nav):
         assert f'<section id="{secao}" class="secao"' in html
 

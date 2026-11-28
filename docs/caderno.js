@@ -1,4 +1,4 @@
-// Caderno do IPCA v3 — interface (DOM e gráficos SVG). Usa só window.DADOS_CADERNO e window.CadernoLogica.
+// Painel de resultados (nome do site em dados.js, constante NOME_SITE do exportador) — interface (DOM e gráficos SVG). Usa só window.DADOS_CADERNO e window.CadernoLogica.
 // Nada é estimado aqui: tabelas, gráficos e frases reexibem os números exportados de results/.
 (function () {
   "use strict";
@@ -792,6 +792,49 @@
         .concat(Object.entries(D.fontes_contexto).map(([k, v]) => ({ uso: "Contexto: " + k, arq: v })))));
   }
 
+  // ================================================================================ identidade e "Sobre o estudo"
+  function identidade() {
+    const I = D.identidade;
+    document.title = `${I.nome} — ${I.subtitulo}`;
+    document.querySelectorAll("[data-nome-site]").forEach((n) => { n.textContent = I.nome; });
+    $("subtitulo-site").textContent = I.subtitulo;
+    $("rodape-autoria").textContent = `${I.autor} · ${I.disciplina}`;
+  }
+
+  function sobre() {
+    const I = D.identidade, P = D.periodos;
+    $("frase-sobre").textContent = `${I.nome} reúne, numa página que funciona sem internet, os resultados de um estudo que compara ` +
+      "modelos estatísticos tradicionais e de machine learning na previsão da inflação mensal brasileira (IPCA), avaliados fora da amostra. " +
+      "A seção de território e renda é uma extensão exploratória, não avaliada.";
+    leitura("sobre-desenho", "Desenho do estudo", [
+      `Dados: IPCA mensal do IBGE/SIDRA, de ${L.fmtMes(P.serie[0])} a ${L.fmtMes(P.serie[1])} (${D.serie.valores.length} meses), numa extração congelada com SHA-256 conferido.`,
+      `Previsões para h = ${D.horizontes.join(", ")} meses, todas nos mesmos ${D.alvos.length} meses-alvo (${L.fmtMes(P.alvos[0])} a ${L.fmtMes(P.alvos[1])}).`,
+      `${D.modelos.length} modelos: ${D.modelos.map((m) => esc(nomeC(m))).join(", ")}. A referência primária é o ${esc(nomeC("ar_sazonal"))}.`,
+      `Janelas: ${D.janelas.map((j) => esc(nomeJ(j))).join(" e ")}.`,
+      "Comparações com o teste de Diebold-Mariano (correção HLN) e ajuste de Holm dentro de cada família e horizonte.",
+    ], `Regras pré-registradas: ${D.decs[0].id} a ${D.decs[D.decs.length - 1].id} (docs/diario_decisoes.md).`);
+    leitura("sobre-limites", "O que o estudo não afirma", [
+      "A avaliação é pseudo-fora-da-amostra: os algoritmos usam só o passado, mas o período de avaliação já tinha sido explorado numa versão anterior do projeto.",
+      "Todos os modelos recebem só a história do IPCA; o estudo não testa ambientes ricos em dados.",
+      "Não há vintages: a série é a da extração congelada, já revisada.",
+      "Diferenças pontuais nas tabelas não decidem nada sozinhas; o veredito segue o critério abaixo.",
+      "Os diagnósticos descrevem padrões dos erros e dos modelos, não causas.",
+    ]);
+    regraDec016("regra-dec016-sobre");
+    leitura("sobre-uso", "Como usar o painel", [
+      "Menu lateral: uma seção por pergunta; o endereço com <code>#seção</code> abre direto a seção.",
+      "Tecla <strong>P</strong>: Modo apresentação (letras maiores, sem menu).",
+      `Tecla <strong>S</strong>: Modo seminário. Liga o Modo apresentação e percorre as ${D.seminario.length} telas do painel citadas no roteiro do seminário; → avança, ← volta, S ou P encerra.`,
+      "Sem internet: basta abrir <code>docs/index.html</code>; a página não carrega nada de fora.",
+      "Todos os números vêm de <code>dados.js</code>, gerado por <code>scripts/exportar_painel.py</code>.",
+    ], `Roteiro do seminário: ${D.fontes_contexto.roteiro}.`);
+    leitura("sobre-autoria", "Autoria", [
+      `Autor: ${esc(I.autor)}.`,
+      `Disciplina: ${esc(I.disciplina)}.`,
+      "Uso de IA generativa declarado na seção Reprodutibilidade e em <code>docs/registro_uso_ia.md</code>; escolhas e conclusões são do autor.",
+    ], "Autoria lida do README.md.");
+  }
+
   // ================================================================================ navegação e modos
   function navegacao() {
     const links = [...document.querySelectorAll("#lateral nav a")];
@@ -810,18 +853,43 @@
       const aberto = document.body.classList.toggle("menu-aberto");
       $("abrir-menu").setAttribute("aria-expanded", String(aberto));
     };
-    const alternar = () => {
-      const ligado = document.body.classList.toggle("apresentacao");
-      $("botao-apresentacao").setAttribute("aria-pressed", String(ligado));
+    // Modo apresentação (P) e Modo seminário (S): o seminário é a apresentação seguindo o roteiro falado.
+    const tituloSecao = (s) => (s.querySelector("h2") || {}).textContent;
+    const passos = D.seminario.map((p) => {
+      const secao = [...document.querySelectorAll(".secao")].find((s) => (tituloSecao(s) || "").trim() === p.secao);
+      if (!secao) console.warn("Seção do roteiro sem correspondência no painel:", p.secao);
+      return secao ? { ...p, id: secao.id } : null;
+    }).filter(Boolean);
+    let estado = { apresentacao: false, seminario: false }, passo = 0;
+    const aplicar = () => {
+      document.body.classList.toggle("apresentacao", estado.apresentacao);
+      document.body.classList.toggle("seminario", estado.seminario);
+      $("botao-apresentacao").setAttribute("aria-pressed", String(estado.apresentacao));
+      $("botao-seminario").setAttribute("aria-pressed", String(estado.seminario));
+      $("barra-seminario").textContent = estado.seminario && passos.length ? L.textoPassoSeminario(passos[passo], passo, passos.length) : "";
+      if (estado.seminario && passos.length && location.hash !== "#" + passos[passo].id) location.hash = "#" + passos[passo].id;
     };
-    $("botao-apresentacao").onclick = alternar;
+    const modo = (tecla) => {
+      const antes = estado.seminario;
+      estado = L.alternarModos(estado, tecla);
+      if (estado.seminario && !antes) passo = 0;
+      aplicar();
+    };
+    const mover = (delta) => { passo = L.passoSeminario(passos.length, passo, delta); aplicar(); };
+    $("botao-apresentacao").onclick = () => modo("p");
+    $("botao-seminario").onclick = () => modo("s");
     document.addEventListener("keydown", (ev) => {
       const tag = (ev.target.tagName || "").toLowerCase();
-      if ((ev.key === "p" || ev.key === "P") && !["input", "select", "textarea"].includes(tag) && !ev.ctrlKey && !ev.metaKey) alternar();
+      const livre = !["input", "select", "textarea"].includes(tag) && !ev.ctrlKey && !ev.metaKey && !ev.altKey;
+      const tecla = (ev.key || "").toLowerCase();
+      if (livre && (tecla === "p" || tecla === "s")) modo(tecla);
+      else if (livre && estado.seminario && (ev.key === "ArrowRight" || ev.key === "PageDown")) { ev.preventDefault(); mover(1); }
+      else if (livre && estado.seminario && (ev.key === "ArrowLeft" || ev.key === "PageUp")) { ev.preventDefault(); mover(-1); }
       if (ev.key === "Escape") document.body.classList.remove("menu-aberto");
     });
   }
 
+  identidade();
   navegacao();
-  resposta(); serie(); protocolo(); previsoes(); placar(); significancia(); diagnosticos(); ancora(); extensao(); reprodutibilidade();
+  resposta(); serie(); protocolo(); previsoes(); placar(); significancia(); diagnosticos(); ancora(); extensao(); reprodutibilidade(); sobre();
 })();

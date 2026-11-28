@@ -1,4 +1,4 @@
-/* Caderno do IPCA v3 — estilos. Tudo local: sem fontes externas nem CDN.
+/* Painel de resultados (nome do site: NOME_SITE em scripts/exportar_painel.py) — estilos. Tudo local: sem fontes externas nem CDN.
    Cores dos modelos vêm de dados.js (as mesmas de src/imecd/figuras.py). */
 :root {
   --verde: #1e3a2b;          /* barra lateral */
@@ -150,10 +150,19 @@ body.apresentacao .grafico svg text { font-size: 14px; }
   border: 1px solid var(--borda); border-radius: 6px; padding: 0.3rem 0.6rem; z-index: 30; }
 body.apresentacao .aviso-apresentacao { display: block; }
 
+/* ------------------------------------------------------------------ modo seminário (tecla S): apresentação + roteiro */
+.barra-seminario { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; background: var(--verde);
+  color: #f3efe4; padding: 0.5rem 1.2rem; font-size: 0.95rem; }
+body.seminario .barra-seminario { display: block; }
+body.seminario .aviso-apresentacao { display: none; }
+body.seminario main { padding-bottom: 3.5rem; }
+footer .autoria { margin-top: 0.3rem; }
+footer p { margin: 0.2rem 0; }
+
 /* ------------------------------------------------------------------ impressão (PDF de reserva) */
 @media print {
   @page { size: A4 landscape; margin: 12mm; }
-  #lateral, .topo-movel, .controles, .aviso-apresentacao, .pular, .botao { display: none !important; }
+  #lateral, .topo-movel, .controles, .aviso-apresentacao, .barra-seminario, .pular, .botao { display: none !important; }
   main, footer { margin-left: 0; padding: 0; }
   body { background: #fff; font-size: 11pt; }
   .secao { display: block !important; break-after: page; }
