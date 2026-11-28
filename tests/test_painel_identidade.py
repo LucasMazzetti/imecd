@@ -468,3 +468,82 @@ def test_historico_restaura_o_passo_exato_com_secao_repetida(tmp_path: Path, htm
         confere(registro, k)
     assert log["saidaP"]["classes"] == "" and log["saidaP"]["foco"] == "conteudo"
     assert log["saidaS"]["classes"] == "" and log["saidaS"]["foco"] == "conteudo"
+
+
+# Roteiro de teste A, B, A, A, C: foco em Anterior durante o Voltar até a tela 1; depois sair e reentrar com S no
+# mesmo #id da tela 3 e voltar no histórico.
+ROTEIRO_REENTRADA = r"""<!doctype html><html><body style="margin:0"><pre id="out"></pre>
+<iframe id="f" src="__URL__#resposta" style="border:0;width:1280px;height:700px"></iframe>
+<script>
+const f = document.getElementById("f"), log = { volta: [], avanco: [], depois: [] };
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const d = () => f.contentDocument, w = () => f.contentWindow;
+const estado = () => ({ classes: d().body.className, hash: w().location.hash, ativa: d().querySelector(".secao.ativa").id,
+  texto: d().getElementById("texto-seminario").textContent, foco: (d().activeElement || {}).id || "",
+  indice: w().history.state ? w().history.state.passoSeminario : null });
+const tecla = (k) => (d().activeElement || d()).dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+const botao = (id) => d().getElementById(id);
+f.onload = async () => {
+  try {
+    await espera(800);
+    tecla("s"); await espera(300);
+    botao("seminario-proxima").click(); await espera(300);
+    botao("seminario-proxima").click(); await espera(300); log.tela3 = estado();
+    botao("seminario-anterior").focus();
+    for (let k = 0; k < 2; k++) { w().history.back(); await espera(500); log.volta.push(estado()); }
+    for (let k = 0; k < 2; k++) { w().history.forward(); await espera(500); log.avanco.push(estado()); }
+    tecla("s"); await espera(300); log.saiu = estado();
+    tecla("s"); await espera(300); log.reentrou = estado();
+    for (let k = 0; k < 2; k++) { w().history.back(); await espera(500); log.depois.push(estado()); }
+  } catch (e) { log.erro = String(e); }
+  document.getElementById("out").textContent = JSON.stringify(log);
+};
+</script></body></html>"""
+
+
+def test_reentrada_preserva_historico_e_foco_passa_ao_vizinho(tmp_path: Path, html, dados) -> None:
+    """No Edge, roteiro A → B → A → A → C: (1) Voltar com o foco em Anterior até a tela 1 deixa o foco em Próxima
+    (vizinho habilitado), não no conteúdo; (2) sair na tela 3 e reentrar com S (tela 1, mesmo #id) não sobrescreve o
+    índice da entrada da tela 3: Voltar mostra a tela 3 e depois a 2."""
+    edge = _edge()
+    if edge is None:
+        pytest.skip("Microsoft Edge não instalado")
+    reais = dados["seminario"]
+    assert len(reais) >= 3
+    roteiro = [reais[0], reais[1], reais[0], reais[0], reais[2]]   # cópias de passos reais: nenhum número novo
+    painel = tmp_path / "painel"
+    painel.mkdir()
+    for nome in ("index.html", "caderno.css", "caderno.js", "caderno_logica.js"):
+        shutil.copy(DOCS / nome, painel / nome)
+    (painel / "dados.js").write_text("window.DADOS_CADERNO = " + json.dumps(dict(dados, seminario=roteiro), ensure_ascii=False)
+                                     + ";\n", encoding="utf-8")
+    pagina = tmp_path / "reentrada.html"
+    pagina.write_text(ROTEIRO_REENTRADA.replace("__URL__", (painel / "index.html").as_uri()), encoding="utf-8")
+    r = subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+                        "--virtual-time-budget=30000", "--dump-dom", pagina.as_uri()],
+                       capture_output=True, timeout=180, encoding="utf-8", errors="replace")
+    bruto = re.search(r'<pre id="out">(.*?)</pre>', r.stdout, re.DOTALL).group(1)
+    log = json.loads(bruto.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&amp;", "&"))
+    assert "erro" not in log, log.get("erro")
+    ids = [re.search(rf'<h2 id="t-([\w-]+)">{re.escape(p["secao"])}</h2>', html).group(1) for p in roteiro]
+    n = len(roteiro)
+
+    def confere(registro, k):
+        assert registro["hash"] == "#" + ids[k] and registro["ativa"] == ids[k], (k, registro)
+        assert f"tela {k + 1} de {n}" in registro["texto"], (k, registro["texto"])
+
+    confere(log["tela3"], 2)
+    for k, registro in zip([1, 0], log["volta"]):
+        confere(registro, k)
+    confere(log["avanco"][0], 1)
+    confere(log["avanco"][1], 2)
+    # (1) Reentrada com S na tela 1 sobre a entrada da tela 3 (mesmo #id): nova entrada, a da tela 3 preservada.
+    assert log["saiu"]["classes"] == "" and log["saiu"]["indice"] == 2
+    confere(log["reentrou"], 0)
+    assert log["reentrou"]["indice"] == 0
+    confere(log["depois"][0], 2)
+    assert log["depois"][0]["indice"] == 2
+    confere(log["depois"][1], 1)
+    # (2) Foco: Voltar com o foco em Anterior fica em Anterior; na tela 1 Anterior é desativado e o foco passa a Próxima.
+    assert log["volta"][0]["foco"] == "seminario-anterior"
+    assert log["volta"][1]["foco"] == "seminario-proxima"

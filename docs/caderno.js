@@ -865,11 +865,18 @@
     // nos demais casos, vai ao conteúdo. O navegador pode tirar o foco ao ir a um #fragmento, por isso o botão é
     // guardado em focoPendente antes de trocar o endereço.
     let focoPendente = null;
+    // No Voltar/Avançar do navegador o foco já pode ter caído no body antes do popstate: lembra o último botão
+    // da barra que teve o foco (esquecido quando a pessoa foca ou clica fora da barra).
+    let ultimoFocoBarra = null;
+    document.addEventListener("focusin", (ev) => { ultimoFocoBarra = $("barra-seminario").contains(ev.target) ? ev.target : null; });
+    document.addEventListener("pointerdown", (ev) => { if (!$("barra-seminario").contains(ev.target)) ultimoFocoBarra = null; });
+    const focoCaiu = () => !document.activeElement || document.activeElement === document.body;
     // Mudança de endereço: Voltar/Avançar (popstate; entre ocorrências seguidas da mesma seção o #id não muda e
     // só há popstate), menu ou endereço digitado (hashchange) e os passos do seminário (pushState, chamada direta).
     // Pode rodar duas vezes para a mesma mudança (popstate + hashchange): o resultado é o mesmo.
     const aoMudarEndereco = () => {
-      const alvo = focoPendente || ($("barra-seminario").contains(document.activeElement) ? document.activeElement : null);
+      const alvo = focoPendente || ($("barra-seminario").contains(document.activeElement) ? document.activeElement : null) ||
+        (focoCaiu() ? ultimoFocoBarra : null);
       focoPendente = null;
       ativar();
       if (estado.seminario && n) {
@@ -879,7 +886,14 @@
         ({ passo, fora } = L.restaurarPasso(passos, exibida ? exibida.id : "", passo, guardado));
         aplicar(false);
       }
-      (alvo && !alvo.disabled ? alvo : $("conteudo")).focus({ preventScroll: true });
+      // O botão focado pode ter ficado desativado (ex.: Anterior ao voltar até a tela 1): o foco passa ao vizinho
+      // habilitado da barra, sem cair no conteúdo.
+      let destino = estado.seminario ? alvo : null;
+      if (destino && destino.disabled) {
+        const vizinho = L.focoBarraSeminario(destino.id, $("seminario-anterior").disabled, $("seminario-proxima").disabled);
+        destino = vizinho ? $(vizinho) : null;
+      }
+      (destino && !destino.disabled ? destino : $("conteudo")).focus({ preventScroll: true });
       window.scrollTo(0, 0);
     };
     window.addEventListener("popstate", aoMudarEndereco);
@@ -901,7 +915,10 @@
       if (destino) $(destino).focus({ preventScroll: true });
       if (navegar && ativo) {
         const destinoHash = "#" + passos[passo].id;
-        if (navegar === "marcar" && location.hash === destinoHash) {
+        // "marcar" só reaproveita a entrada atual se ela ainda não tem índice ou já tem o mesmo: reentrar com S na
+        // tela 1 sobre uma entrada da tela 3 com o mesmo #id (A → B → A) cria uma entrada nova e preserva a anterior.
+        const indiceAtual = history.state ? history.state.passoSeminario : undefined;
+        if (navegar === "marcar" && location.hash === destinoHash && (indiceAtual === undefined || indiceAtual === passo)) {
           history.replaceState({ ...(history.state || {}), passoSeminario: passo }, "", destinoHash);
         } else {
           if ($("barra-seminario").contains(document.activeElement)) focoPendente = document.activeElement;
