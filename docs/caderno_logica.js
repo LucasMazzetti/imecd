@@ -212,12 +212,12 @@
    * mais próxima do passo atual (a adjacente, no Voltar/Avançar), e no empate a anterior.
    */
   function sincronizarPasso(passos, idSecao, passoAtual) {
-    let melhor = -1;
+    let escolhido = -1;
     passos.forEach((p, i) => {
       if (p.id !== idSecao) return;
-      if (melhor < 0 || Math.abs(i - passoAtual) < Math.abs(melhor - passoAtual)) melhor = i;
+      if (escolhido < 0 || Math.abs(i - passoAtual) < Math.abs(escolhido - passoAtual)) escolhido = i;
     });
-    return melhor >= 0 ? { passo: melhor, fora: false } : { passo: passoAtual, fora: true };
+    return escolhido >= 0 ? { passo: escolhido, fora: false } : { passo: passoAtual, fora: true };
   }
 
   /**

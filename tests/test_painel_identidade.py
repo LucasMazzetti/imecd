@@ -547,3 +547,81 @@ def test_reentrada_preserva_historico_e_foco_passa_ao_vizinho(tmp_path: Path, ht
     # (2) Foco: Voltar com o foco em Anterior fica em Anterior; na tela 1 Anterior é desativado e o foco passa a Próxima.
     assert log["volta"][0]["foco"] == "seminario-anterior"
     assert log["volta"][1]["foco"] == "seminario-proxima"
+
+
+# Roteiro de teste A, A, B (A = seção com #lt-origem): foco no controle #lt-origem, fora da barra, durante
+# Voltar/Avançar entre os dois passos A (o #id não muda); depois Avançar até B (a seção muda).
+ROTEIRO_FOCO_EXTERNO = r"""<!doctype html><html><body style="margin:0"><pre id="out"></pre>
+<iframe id="f" src="__URL__#resposta" style="border:0;width:1280px;height:700px"></iframe>
+<script>
+const f = document.getElementById("f"), log = {};
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const d = () => f.contentDocument, w = () => f.contentWindow;
+const estado = () => ({ classes: d().body.className, hash: w().location.hash, ativa: d().querySelector(".secao.ativa").id,
+  texto: d().getElementById("texto-seminario").textContent, foco: (d().activeElement || {}).id || "",
+  indice: w().history.state ? w().history.state.passoSeminario : null });
+const tecla = (k) => (d().activeElement || d()).dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+const botao = (id) => d().getElementById(id);
+f.onload = async () => {
+  try {
+    await espera(800);
+    tecla("s"); await espera(300);
+    botao("seminario-proxima").click(); await espera(300); log.tela2 = estado();
+    botao("seminario-proxima").click(); await espera(300); log.tela3 = estado();
+    w().history.back(); await espera(500); log.voltaA = estado();
+    d().getElementById("lt-origem").focus(); log.focou = estado();
+    w().history.back(); await espera(500); log.voltaA1 = estado();
+    w().history.forward(); await espera(500); log.avancaA2 = estado();
+    w().history.forward(); await espera(500); log.avancaB = estado();
+  } catch (e) { log.erro = String(e); }
+  document.getElementById("out").textContent = JSON.stringify(log);
+};
+</script></body></html>"""
+
+
+def test_foco_externo_preservado_entre_passos_da_mesma_secao(tmp_path: Path, html, dados) -> None:
+    """No Edge, roteiro A → A → B com A = seção de #lt-origem: com o foco no controle (fora da barra), Voltar e
+    Avançar entre os dois passos A mantêm o foco no controle e a barra sincronizada; ao mudar de seção (A → B),
+    o foco vai ao conteúdo."""
+    edge = _edge()
+    if edge is None:
+        pytest.skip("Microsoft Edge não instalado")
+    secao_controle = re.search(r'<section id="([\w-]+)" class="secao"(?:(?!</section>).)*id="lt-origem"', html, re.DOTALL).group(1)
+    titulo = re.search(rf'<h2 id="t-{secao_controle}">([^<]+)</h2>', html).group(1)
+    reais = dados["seminario"]
+    passo_a = next(p for p in reais if p["secao"] == titulo)          # passo real cuja seção tem #lt-origem
+    passo_b = next(p for p in reais if p["secao"] != titulo)
+    roteiro = [passo_a, passo_a, passo_b]                             # cópias de passos reais: nenhum número novo
+    painel = tmp_path / "painel"
+    painel.mkdir()
+    for nome in ("index.html", "caderno.css", "caderno.js", "caderno_logica.js"):
+        shutil.copy(DOCS / nome, painel / nome)
+    (painel / "dados.js").write_text("window.DADOS_CADERNO = " + json.dumps(dict(dados, seminario=roteiro), ensure_ascii=False)
+                                     + ";\n", encoding="utf-8")
+    pagina = tmp_path / "foco_externo.html"
+    pagina.write_text(ROTEIRO_FOCO_EXTERNO.replace("__URL__", (painel / "index.html").as_uri()), encoding="utf-8")
+    r = subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+                        "--virtual-time-budget=30000", "--dump-dom", pagina.as_uri()],
+                       capture_output=True, timeout=180, encoding="utf-8", errors="replace")
+    bruto = re.search(r'<pre id="out">(.*?)</pre>', r.stdout, re.DOTALL).group(1)
+    log = json.loads(bruto.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&amp;", "&"))
+    assert "erro" not in log, log.get("erro")
+    ids = [re.search(rf'<h2 id="t-([\w-]+)">{re.escape(p["secao"])}</h2>', html).group(1) for p in roteiro]
+    assert ids[0] == ids[1] == secao_controle != ids[2]
+    n = len(roteiro)
+
+    def confere(registro, k):
+        assert registro["hash"] == "#" + ids[k] and registro["ativa"] == ids[k], (k, registro)
+        assert f"tela {k + 1} de {n}" in registro["texto"] and registro["indice"] == k, (k, registro)
+
+    confere(log["tela2"], 1)
+    confere(log["tela3"], 2)
+    confere(log["voltaA"], 1)
+    assert log["voltaA"]["foco"] == "conteudo"                         # B → A: a seção mudou
+    assert log["focou"]["foco"] == "lt-origem"
+    confere(log["voltaA1"], 0)                                         # A → A pelo Voltar: foco fica no controle
+    assert log["voltaA1"]["foco"] == "lt-origem"
+    confere(log["avancaA2"], 1)                                        # A → A pelo Avançar: idem
+    assert log["avancaA2"]["foco"] == "lt-origem"
+    confere(log["avancaB"], 2)                                         # A → B: a seção mudou, foco ao conteúdo
+    assert log["avancaB"]["foco"] == "conteudo"

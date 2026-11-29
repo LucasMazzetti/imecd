@@ -878,6 +878,7 @@
       const alvo = focoPendente || ($("barra-seminario").contains(document.activeElement) ? document.activeElement : null) ||
         (focoCaiu() ? ultimoFocoBarra : null);
       focoPendente = null;
+      const secaoAntes = document.querySelector(".secao.ativa");
       ativar();
       if (estado.seminario && n) {
         // O passo acompanha a seção exibida; o índice gravado na entrada do histórico é restaurado exatamente.
@@ -893,7 +894,14 @@
         const vizinho = L.focoBarraSeminario(destino.id, $("seminario-anterior").disabled, $("seminario-proxima").disabled);
         destino = vizinho ? $(vizinho) : null;
       }
-      (destino && !destino.disabled ? destino : $("conteudo")).focus({ preventScroll: true });
+      if (destino && !destino.disabled) { destino.focus({ preventScroll: true }); window.scrollTo(0, 0); return; }
+      // Foco num controle fora da barra (ex.: #lt-origem) e a seção exibida não mudou (Voltar/Avançar entre passos
+      // seguidos da mesma seção, A → A): o controle continua visível e ativo, então o foco e a rolagem ficam onde estão.
+      const el = document.activeElement, secaoDepois = document.querySelector(".secao.ativa");
+      const externoNaMesmaSecao = el && !focoCaiu() && el !== $("conteudo") && !$("barra-seminario").contains(el) &&
+        secaoDepois && secaoDepois === secaoAntes && secaoDepois.contains(el) && !el.disabled && el.getClientRects().length > 0;
+      if (externoNaMesmaSecao) return;
+      $("conteudo").focus({ preventScroll: true });
       window.scrollTo(0, 0);
     };
     window.addEventListener("popstate", aoMudarEndereco);
