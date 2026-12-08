@@ -221,3 +221,91 @@ def test_pdf_minimo_com_edge(ent, tmp_path: Path) -> None:
                         encoding="utf-8")
     pdf = ent.pag.imprimir_pdf(arq_html, tmp_path / "t.pdf", navegador)
     assert ent.pag.contar_paginas_pdf(pdf.read_bytes()) >= 1
+
+
+# ------------------------------------------------------------------ Pedido 4b: consertos de layout
+def _html_fonte(ent) -> str:
+    """HTML de impressão gerado da fonte de entrega versionada."""
+    return ent.html_com_figuras_absolutas(FONTE.read_text(encoding="utf-8"), FONTE.parent, "Etapa 3")
+
+
+def _blocos_html(html: str) -> list[str]:
+    """Conteúdo de cada ``div.bloco`` (legenda + tabela/figura + fonte) do HTML."""
+    return re.findall(r'<div class="bloco">(.*?)</div>', html, re.DOTALL)
+
+
+def test_figuras_com_uma_unica_fonte(ent) -> None:
+    """(a) Cada figura tem uma legenda acima e uma só fonte: a nota gravada na própria imagem, sem linha "Fonte:" repetida."""
+    blocos = ent.blocos_markdown(FONTE.read_text(encoding="utf-8"))
+    indices = [i for i, b in enumerate(blocos) if b["tipo"] == "imagem"]
+    assert len(indices) == 6
+    for i in indices:
+        assert blocos[i - 1]["classe"] == "legenda" and blocos[i - 1]["texto"].startswith("**Figura")
+        assert not (blocos[i + 1]["tipo"] == "paragrafo" and blocos[i + 1]["classe"] == "fonte"), blocos[i + 1]
+    figuras_py = (RAIZ / "src" / "imecd" / "figuras.py").read_text(encoding="utf-8")
+    chamadas = re.findall(r"^[ \t]+_nota_fonte\(fig\b", figuras_py, re.MULTILINE)  # só chamadas, não o def
+    assert len(chamadas) == 6 and 'NOTA_FONTE = "Fonte: ' in figuras_py
+    blocos_fig = [b for b in _blocos_html(_html_fonte(ent)) if "<img " in b]
+    assert len(blocos_fig) == 6 and not any('class="fonte"' in b for b in blocos_fig)
+
+
+def test_legenda_presa_a_tabela(ent) -> None:
+    """(b) Toda legenda fica num bloco indivisível com a sua tabela/figura (PDF) e mantida com a próxima linha (DOCX)."""
+    html = _html_fonte(ent)
+    assert ".bloco { break-inside: avoid; page-break-inside: avoid;" in html
+    blocos = _blocos_html(html)
+    n_legendas = html.count('<p class="legenda">')
+    assert n_legendas == len(blocos) == 20  # 13 tabelas + Quadro 1 + 6 figuras
+    for b in blocos:
+        assert re.match(r'<p class="legenda">.*?</p>\n(<table>|<img )', b, re.DOTALL), b[:80]
+    assert '<div class="bloco"><p class="legenda"><strong>Tabela 6b' in html
+    with pytest.raises(AssertionError):
+        ent.agrupar_blocos('<p class="legenda">Tabela X</p>\n<p>texto</p>')
+    estilos = ent.xml_estilos()
+    assert re.search(r'w:styleId="Legenda">.*?<w:keepNext/>', estilos)
+    tabela = ent._tabela({"cabecalho": ["A"], "linhas": [["1"], ["2"]]})
+    assert tabela.count("<w:keepNext/>") == 3 and tabela.count("<w:cantSplit/>") == 3
+
+
+def test_fonte_da_tabela8_integra(ent) -> None:
+    """(c) A linha "Fonte:" da Tabela 8 está completa e no mesmo bloco indivisível da tabela; código longo pode quebrar."""
+    texto = FONTE.read_text(encoding="utf-8")
+    assert "\n\nFonte: `results/tables/e3_t06_extrapolacao_rf.csv`.\n\n" in texto
+    html = _html_fonte(ent)
+    bloco8 = next(b for b in _blocos_html(html) if "<strong>Tabela 8 —" in b)
+    assert bloco8.rstrip().endswith('<p class="fonte">Fonte: <code>results/tables/e3_t06_extrapolacao_rf.csv</code>.</p>')
+    assert "code { overflow-wrap: anywhere;" in html
+
+
+VETADOS = ("centenas de séries", "isola a classe", "isola a contribuição da classe", "quase linear", "vence",
+           "melhor modelo", "3.13", "não se aplica", "mede o viés", "Semana 15")
+
+
+def test_fonte_sem_nao_verificado_nem_termos_vetados(ent) -> None:
+    """Fonte de entrega: zero NÃO/NAO VERIFICADO (inclusive quebrado entre linhas), zero "NV" e zero termos vetados."""
+    texto = FONTE.read_text(encoding="utf-8")
+    assert not re.search(r"N[ÃA]O[\s>]+VERIFICAD", texto, re.IGNORECASE)
+    assert not re.search(r"\bNV\b", texto)
+    for termo in VETADOS:
+        assert termo.lower() not in texto.lower(), termo
+
+
+def test_referencias_com_destaque_nbr6023() -> None:
+    """Cada referência tem exatamente um destaque (negrito) no título do periódico ou do livro."""
+    texto = FONTE.read_text(encoding="utf-8")
+    itens = [l for l in texto[texto.index("## Referências"):].splitlines() if l.startswith("- ")]
+    assert len(itens) == 16
+    for l in itens:
+        assert l.count("**") == 2, l[:60]
+    assert "**Journal of Money, Credit and Banking**, v. 39, supl. 1, p. 3-33, 2007" in texto
+
+
+def test_pdf_e_docx_versionados(ent) -> None:
+    """O PDF versionado tem 15 a 25 páginas e o DOCX versionado embute as 6 figuras de results/figures."""
+    pdf = (RAIZ / ent.ARQ_PDF).read_bytes()
+    assert ent.PAGINAS_MIN <= ent.pag.contar_paginas_pdf(pdf) <= ent.PAGINAS_MAX
+    z = zipfile.ZipFile(RAIZ / ent.ARQ_DOCX)
+    midias = sorted(n for n in z.namelist() if n.startswith("word/media/"))
+    assert len(midias) == 6
+    originais = {p.read_bytes() for p in (RAIZ / "results" / "figures").glob("*.png")}
+    assert all(z.read(n) in originais for n in midias)

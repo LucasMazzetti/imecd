@@ -114,7 +114,8 @@ def blocos_markdown(texto: str) -> list[dict]:
 
     Tipos: ``titulo`` (nível 1–4), ``tabela`` (cabeçalho e linhas), ``imagem`` (alt, src),
     ``citacao`` (blocos internos), ``lista`` (itens, ordenada, referências) e ``paragrafo``
-    (classe ``legenda``, ``fonte`` ou vazia). Comentários HTML são descartados.
+    (classe ``legenda``, ``fonte`` ou vazia; legendas de quadro também são ``legenda``).
+    Comentários HTML são descartados.
     """
     texto = re.sub(r"<!--.*?-->\n?", "", texto, flags=re.DOTALL)
     saida, em_referencias = [], False
@@ -148,7 +149,7 @@ def blocos_markdown(texto: str) -> list[dict]:
                           "referencias": em_referencias})
         else:
             corrido = " ".join(l.strip() for l in linhas)
-            classe = "legenda" if corrido.startswith(("**Tabela", "**Figura")) else (
+            classe = "legenda" if corrido.startswith(("**Tabela", "**Figura", "**Quadro")) else (
                 "fonte" if corrido.startswith("Fonte:") else "")
             saida.append({"tipo": "paragrafo", "texto": corrido, "classe": classe})
     return saida
@@ -226,7 +227,7 @@ def xml_estilos() -> str:
                 '<w:jc w:val="left"/>' + sem_recuo, '<w:sz w:val="20"/><w:szCs w:val="20"/>'),
         _estilo("Tabela", "Texto de tabela", simples + '<w:jc w:val="center"/>' + sem_recuo,
                 '<w:sz w:val="18"/><w:szCs w:val="18"/>'),
-        _estilo("Figura", "Figura", '<w:keepNext/>' + simples + '<w:jc w:val="center"/>' + sem_recuo),
+        _estilo("Figura", "Figura", simples + '<w:jc w:val="center"/>' + sem_recuo),
         _estilo("Citacao", "Citação longa", '<w:spacing w:before="120" w:after="120" w:line="240" w:lineRule="auto"/>'
                 f'<w:ind w:left="{_tw(4)}" w:firstLine="0"/>', '<w:sz w:val="20"/><w:szCs w:val="20"/>'),
         _estilo("Lista", "Lista", f'<w:ind w:left="{_tw(1.25)}" w:hanging="{_tw(0.6)}"/>'),
@@ -258,7 +259,11 @@ def _paragrafo(texto: str, estilo: str = "Normal", prefixo: str = "", ppr_extra:
 
 
 def _tabela(bloco: dict) -> str:
-    """XML de uma tabela com linhas horizontais finas (0,5 pt), cabeçalho em negrito repetido em cada página."""
+    """XML de uma tabela com linhas horizontais finas (0,5 pt), cabeçalho em negrito repetido em cada página.
+
+    Todas as linhas ficam com "manter com o próximo" (``keepNext``) e sem quebra interna
+    (``cantSplit``): no Word, a tabela não se separa da legenda acima nem da fonte abaixo.
+    """
     n_col = len(bloco["cabecalho"])
     borda = 'w:val="single" w:sz="4" w:space="0" w:color="000000"'
     largura = round(LARGURA_UTIL_CM * TWIPS_CM / n_col)
@@ -271,7 +276,7 @@ def _tabela(bloco: dict) -> str:
         trpr = '<w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>' if i == 0 else '<w:trPr><w:cantSplit/></w:trPr>'
         celulas = []
         for j, c in enumerate(linha):
-            jc = '<w:jc w:val="left"/>' if j == 0 else ""
+            jc = "<w:keepNext/>" + ('<w:jc w:val="left"/>' if j == 0 else "")
             celulas.append(f'<w:tc><w:tcPr><w:tcW w:w="{largura}" w:type="dxa"/></w:tcPr>'
                            f"{_paragrafo(c, 'Tabela', ppr_extra=jc, negrito=(i == 0))}</w:tc>")
         partes.append(f"<w:tr>{trpr}{''.join(celulas)}</w:tr>")
@@ -387,9 +392,39 @@ def montar_docx(texto_md: str, base: Path, destino: Path, titulo: str = "Artigo"
 
 
 # ------------------------------------------------------------------ PDF (Edge) e orquestração
+CSS_BLOCOS = """
+.bloco { break-inside: avoid; page-break-inside: avoid; margin: 0; }
+.bloco .legenda { break-after: avoid; page-break-after: avoid; }
+.bloco table, .bloco img { break-before: avoid; page-break-before: avoid; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+code { overflow-wrap: anywhere; word-break: break-word; }
+"""
+RE_BLOCO = re.compile(
+    r'(<p class="legenda">.*?</p>)\n(<table>.*?</table>|<img [^>]*>)((?:\n<p class="fonte">.*?</p>)?)', re.DOTALL)
+
+
+def agrupar_blocos(html_corpo: str) -> str:
+    """Envolve cada legenda com a sua tabela ou figura (e a linha "Fonte:" logo abaixo, se houver) num ``div.bloco``.
+
+    Com ``CSS_BLOCOS`` (``break-inside: avoid``), a impressão não separa a legenda da tabela
+    nem a tabela da sua fonte entre páginas. Assert: toda legenda fica dentro de um bloco.
+    """
+    saida = RE_BLOCO.sub(lambda m: f'<div class="bloco">{m.group(1)}\n{m.group(2)}{m.group(3)}</div>', html_corpo)
+    soltas = re.sub(r'<div class="bloco">.*?</div>', "", saida, flags=re.DOTALL).count('<p class="legenda">')
+    assert soltas == 0, f"{soltas} legenda(s) sem tabela ou figura logo abaixo"
+    return saida
+
+
 def html_com_figuras_absolutas(texto_md: str, base: Path, titulo: str) -> str:
-    """HTML ABNT de ``paginar_artigo.montar_html`` com o ``src`` das figuras trocado pelo endereço ``file:`` absoluto."""
-    documento = pag.montar_html(texto_md, titulo)
+    """HTML ABNT de ``paginar_artigo.montar_html``, com legenda, tabela/figura e fonte agrupadas e figuras em ``file:`` absoluto.
+
+    Acrescenta ``CSS_BLOCOS`` ao CSS ABNT (sem mudar fonte, margens nem entrelinha) e aplica
+    ``agrupar_blocos``.
+    """
+    documento = pag.montar_html(texto_md, titulo).replace("</style>", CSS_BLOCOS + "</style>", 1)
+    documento = documento.replace("<p><strong>Quadro", '<p class="legenda"><strong>Quadro')  # legenda de quadro
+    inicio, fim = documento.index("<body>") + len("<body>"), documento.index("</body>")
+    documento = documento[:inicio] + agrupar_blocos(documento[inicio:fim]) + documento[fim:]
 
     def trocar(m: re.Match) -> str:
         caminho = (base / m.group(1)).resolve()

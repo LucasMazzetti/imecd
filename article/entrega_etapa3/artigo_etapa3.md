@@ -146,13 +146,9 @@ Fonte: `results/semana10/t01_estatisticas_descritivas.csv` (Semana 10, congelado
 
 ![Figura 1](../../results/figures/fig1_serie_volatilidade.png)
 
-Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737).
-
 **Figura 2 — Sazonalidade, ACF e PACF do IPCA mensal (2005–2025).**
 
 ![Figura 2](../../results/figures/fig2_sazonalidade_acf_pacf.png)
-
-Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737).
 
 ## 4 Métodos: protocolo P3
 
@@ -272,13 +268,9 @@ nenhum o supera, a Ridge.
 
 ![Figura 3](../../results/figures/fig3_rmse_relativo_horizonte.png)
 
-Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737).
-
 **Figura 4 — Observado × previsto, h = 1 e h = 6 (janela expansiva).**
 
 ![Figura 4](../../results/figures/fig4_observado_previsto_h1_h6.png)
-
-Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737).
 
 ### 5.2 Testes de Diebold-Mariano e critério da DEC-016
 
@@ -376,8 +368,6 @@ Fonte: `results/tables/e3_t01_metricas.csv`.
 **Figura 5 — RMSE por subperíodo e horizonte (janela expansiva).**
 
 ![Figura 5](../../results/figures/fig5_heatmap_rmse_subperiodos.png)
-
-Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737).
 
 ### 5.4 Janela deslizante × expansiva
 
@@ -520,8 +510,6 @@ Fonte: `results/tables/e3_t06_extrapolacao_rf.csv`.
 **Figura 6 — Extrapolação do Random Forest: RMSE dentro e fora do intervalo de treino.**
 
 ![Figura 6](../../results/figures/fig6_extrapolacao_rf.png)
-
-Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737).
 
 **AR-sazonal na mesma amostra do ML (`e3_t07`, sensibilidade opcional).** Estimado só com
 dados a partir de 2005-12 (o primeiro mês-base do treino do ML), o AR-sazonal teve RMSE de
@@ -731,19 +719,19 @@ repositório público do projeto: https://github.com/LucasMazzetti/imecd. Reprod
 
 ## Referências
 
-- ARAUJO, G. S.; GAGLIANONE, W. P. Machine learning methods for inflation forecasting in Brazil: new contenders versus classical models. Brasília: Banco Central do Brasil, 2022. (Working Paper Series, n. 561). Disponível em: https://www.bcb.gov.br/pec/wps/ingl/wps561.pdf.
-- ARAUJO, G. S.; GAGLIANONE, W. P. Machine learning methods for inflation forecasting in Brazil: new contenders versus classical models. Latin American Journal of Central Banking, v. 4, n. 2, 100087, 2023. DOI: 10.1016/j.latcb.2023.100087.
-- BOX, G. E. P.; JENKINS, G. M.; REINSEL, G. C.; LJUNG, G. M. Time series analysis: forecasting and control. 5. ed. Hoboken: Wiley, 2015.
-- BREIMAN, L. Random forests. Machine Learning, v. 45, n. 1, p. 5-32, 2001.
-- DIEBOLD, F. X.; MARIANO, R. S. Comparing predictive accuracy. Journal of Business & Economic Statistics, v. 13, n. 3, p. 253-263, 1995.
-- GARCIA, M. G. P.; MEDEIROS, M. C.; VASCONCELOS, G. F. R. Real-time inflation forecasting with high-dimensional models: the case of Brazil. International Journal of Forecasting, v. 33, n. 3, p. 679-693, 2017. DOI: 10.1016/j.ijforecast.2017.02.002.
-- GOULET COULOMBE, P.; LEROUX, M.; STEVANOVIC, D.; SURPRENANT, S. How is machine learning useful for macroeconomic forecasting? Journal of Applied Econometrics, v. 37, n. 5, p. 920-964, 2022. DOI: 10.1002/jae.2910.
-- HARVEY, D.; LEYBOURNE, S.; NEWBOLD, P. Testing the equality of prediction mean squared errors. International Journal of Forecasting, v. 13, n. 2, p. 281-291, 1997.
-- HOERL, A. E.; KENNARD, R. W. Ridge regression: biased estimation for nonorthogonal problems. Technometrics, v. 12, n. 1, p. 55-67, 1970.
-- HOLM, S. A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, v. 6, n. 2, p. 65-70, 1979.
-- IBGE. Política de revisão de dados divulgados das operações estatísticas do IBGE. Rio de Janeiro: IBGE, 2015. Disponível em: https://biblioteca.ibge.gov.br/visualizacao/livros/liv98008.pdf.
-- IBGE. Tabela 1737: IPCA — série histórica com número-índice e variação mensal. Rio de Janeiro: IBGE, SIDRA. Disponível em: https://sidra.ibge.gov.br/tabela/1737. Acesso em: 17 out. 2026.
-- MARCELLINO, M.; STOCK, J. H.; WATSON, M. W. A comparison of direct and iterated multistep AR methods for forecasting macroeconomic time series. Journal of Econometrics, v. 135, n. 1-2, p. 499-526, 2006. DOI: 10.1016/j.jeconom.2005.07.020.
-- MEDEIROS, M. C.; VASCONCELOS, G. F. R.; VEIGA, Á.; ZILBERMAN, E. Forecasting inflation in a data-rich environment: the benefits of machine learning methods. Journal of Business & Economic Statistics, v. 39, n. 1, p. 98-119, 2021. DOI: 10.1080/07350015.2019.1637745.
-- NEWEY, W. K.; WEST, K. D. A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. Econometrica, v. 55, n. 3, p. 703-708, 1987.
-- STOCK, J. H.; WATSON, M. W. Why has U.S. inflation become harder to forecast? Journal of Money, Credit and Banking, v. 39, supl. 1, p. 3-33, 2007. DOI: 10.1111/j.1538-4616.2007.00014.x.
+- ARAUJO, G. S.; GAGLIANONE, W. P. **Machine learning methods for inflation forecasting in Brazil**: new contenders versus classical models. Brasília: Banco Central do Brasil, 2022. (Working Paper Series, n. 561). Disponível em: https://www.bcb.gov.br/pec/wps/ingl/wps561.pdf.
+- ARAUJO, G. S.; GAGLIANONE, W. P. Machine learning methods for inflation forecasting in Brazil: new contenders versus classical models. **Latin American Journal of Central Banking**, v. 4, n. 2, 100087, 2023. DOI: 10.1016/j.latcb.2023.100087.
+- BOX, G. E. P.; JENKINS, G. M.; REINSEL, G. C.; LJUNG, G. M. **Time series analysis**: forecasting and control. 5. ed. Hoboken: Wiley, 2015.
+- BREIMAN, L. Random forests. **Machine Learning**, v. 45, n. 1, p. 5-32, 2001.
+- DIEBOLD, F. X.; MARIANO, R. S. Comparing predictive accuracy. **Journal of Business & Economic Statistics**, v. 13, n. 3, p. 253-263, 1995.
+- GARCIA, M. G. P.; MEDEIROS, M. C.; VASCONCELOS, G. F. R. Real-time inflation forecasting with high-dimensional models: the case of Brazil. **International Journal of Forecasting**, v. 33, n. 3, p. 679-693, 2017. DOI: 10.1016/j.ijforecast.2017.02.002.
+- GOULET COULOMBE, P.; LEROUX, M.; STEVANOVIC, D.; SURPRENANT, S. How is machine learning useful for macroeconomic forecasting? **Journal of Applied Econometrics**, v. 37, n. 5, p. 920-964, 2022. DOI: 10.1002/jae.2910.
+- HARVEY, D.; LEYBOURNE, S.; NEWBOLD, P. Testing the equality of prediction mean squared errors. **International Journal of Forecasting**, v. 13, n. 2, p. 281-291, 1997.
+- HOERL, A. E.; KENNARD, R. W. Ridge regression: biased estimation for nonorthogonal problems. **Technometrics**, v. 12, n. 1, p. 55-67, 1970.
+- HOLM, S. A simple sequentially rejective multiple test procedure. **Scandinavian Journal of Statistics**, v. 6, n. 2, p. 65-70, 1979.
+- IBGE. **Política de revisão de dados divulgados das operações estatísticas do IBGE**. Rio de Janeiro: IBGE, 2015. Disponível em: https://biblioteca.ibge.gov.br/visualizacao/livros/liv98008.pdf.
+- IBGE. **Tabela 1737**: IPCA — série histórica com número-índice e variação mensal. Rio de Janeiro: IBGE, SIDRA. Disponível em: https://sidra.ibge.gov.br/tabela/1737. Acesso em: 17 out. 2026.
+- MARCELLINO, M.; STOCK, J. H.; WATSON, M. W. A comparison of direct and iterated multistep AR methods for forecasting macroeconomic time series. **Journal of Econometrics**, v. 135, n. 1-2, p. 499-526, 2006. DOI: 10.1016/j.jeconom.2005.07.020.
+- MEDEIROS, M. C.; VASCONCELOS, G. F. R.; VEIGA, Á.; ZILBERMAN, E. Forecasting inflation in a data-rich environment: the benefits of machine learning methods. **Journal of Business & Economic Statistics**, v. 39, n. 1, p. 98-119, 2021. DOI: 10.1080/07350015.2019.1637745.
+- NEWEY, W. K.; WEST, K. D. A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. **Econometrica**, v. 55, n. 3, p. 703-708, 1987.
+- STOCK, J. H.; WATSON, M. W. Why has U.S. inflation become harder to forecast? **Journal of Money, Credit and Banking**, v. 39, supl. 1, p. 3-33, 2007. DOI: 10.1111/j.1538-4616.2007.00014.x.

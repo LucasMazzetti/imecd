@@ -17,6 +17,18 @@ O estudo avalia previsões para a variação mensal do IPCA (IBGE/SIDRA, Tabela 
 - **Etapa 2 (Semana 10; h = 1, alvos 2013–2025, N = 156):** o AR-sazonal (`ARIMA(p,0,0)` com dummies) teve o menor RMSE (0,3251 p.p.) e o Random Forest o menor MAE (0,2401 p.p.), sem diferença significativa entre AR-sazonal, Ridge e Random Forest. A Etapa 3 reproduz esses números na âncora h = 1.
 - Fontes: `results/tables/e3_t01_metricas.csv` e `results/tables/e3_t02_dm.csv` (Etapa 3) e `results/semana10/` (Etapa 2, congelado). Os números deste README são conferidos por `tests/test_encerramento.py`.
 
+## Entrega da Etapa 3
+
+- **Artigo (PDF, padrão ABNT):** [`article/entrega_etapa3/artigo_etapa3.pdf`](article/entrega_etapa3/artigo_etapa3.pdf); versão editável em [`artigo_etapa3.docx`](article/entrega_etapa3/artigo_etapa3.docx).
+- **Fonte única do texto:** [`article/entrega_etapa3/artigo_etapa3.md`](article/entrega_etapa3/artigo_etapa3.md); o DOCX e o PDF são gerados dela por `python scripts\gerar_entrega_etapa3.py`.
+- **Notebooks:** [`notebooks/02_etapa3_robustez.ipynb`](notebooks/02_etapa3_robustez.ipynb) (leitura dos resultados da Etapa 3) e [`notebooks/01_semana10_EDA_modelagem.ipynb`](notebooks/01_semana10_EDA_modelagem.ipynb) (Etapa 2, congelado).
+- **Dados:** [`data/raw/`](data/raw/), extração congelada da Tabela 1737 do SIDRA (17/10/2026), com SHA-256 em [`data/raw/SHA256SUMS.txt`](data/raw/SHA256SUMS.txt).
+- **Resultados:** previsões em [`results/predictions/`](results/predictions/), tabelas em [`results/tables/`](results/tables/) e figuras em [`results/figures/`](results/figures/).
+- **Decisões pré-registradas:** [`docs/diario_decisoes.md`](docs/diario_decisoes.md).
+- **Reprodução:** os 3 comandos da seção [Reprodução em 3 Comandos](#reprodução-em-3-comandos-powershell).
+- **Uso de IA generativa:** seção [Declaração de Uso de IA Generativa](#declaração-de-uso-de-ia-generativa) e registro detalhado em [`docs/registro_uso_ia.md`](docs/registro_uso_ia.md).
+- **Repositório público:** https://github.com/LucasMazzetti/imecd.
+
 ## Reprodução em 3 Comandos (PowerShell)
 
 No Windows PowerShell, a partir da raiz de um clone do repositório:
@@ -38,6 +50,7 @@ python -m pytest -q                        # suíte de testes (cerca de 20 minut
 python scripts\exportar_painel.py          # atualiza o painel em docs/ (Observatório de Inflação e Renda)
 python scripts\montar_tabelas_rascunho.py  # sincroniza as tabelas do rascunho e do artigo final
 python scripts\paginar_artigo.py           # prévia ABNT do artigo e contagem de páginas
+python scripts\gerar_entrega_etapa3.py     # DOCX e PDF da entrega da Etapa 3 a partir da fonte .md
 python scripts\gerar_seminario.py          # slides, PDF de reserva do painel e conferência dos ensaios
 python scripts\conferir_encerramento.py    # pendências para a release final (WP-17)
 ```
