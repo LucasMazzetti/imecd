@@ -1,0 +1,7 @@
+janela,h,papel,origem_m_t,alvo,primeiro_m_s_treino,ultimo_m_s_treino,mes_ultimo_rotulo,n_treino,primeiro_subtreino,n_atributos,subtreino_por_atributo
+expansiva,6,exemplo_origem,2013-07,2014-01,2005-12,2013-01,2013-07,86,45,26,1.7307692307692308
+expansiva,1,dobras_internas,2013-12,2014-01,2005-12,2013-11,2013-12,96,60,26,2.3076923076923075
+expansiva,12,dobras_internas,2013-01,2014-01,2005-12,2012-01,2013-01,74,27,26,1.0384615384615385
+deslizante96,6,exemplo_origem,2013-07,2014-01,2006-07,2013-01,2013-07,79,38,26,1.4615384615384615
+deslizante96,1,dobras_internas,2013-12,2014-01,2006-12,2013-11,2013-12,84,48,26,1.8461538461538463
+deslizante96,12,dobras_internas,2013-01,2014-01,2006-01,2012-01,2013-01,73,26,26,1.0
