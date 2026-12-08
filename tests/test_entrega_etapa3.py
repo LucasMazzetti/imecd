@@ -277,6 +277,33 @@ def test_fonte_da_tabela8_integra(ent) -> None:
     assert "code { overflow-wrap: anywhere;" in html
 
 
+def test_toda_tabela_tem_fonte_propria(ent) -> None:
+    """Toda tabela da fonte de entrega (inclusive Tabelas 3 e 6) tem a sua linha "Fonte:" logo abaixo, no mesmo bloco."""
+    blocos = ent.blocos_markdown(FONTE.read_text(encoding="utf-8"))
+    tabelas = [i for i, b in enumerate(blocos) if b["tipo"] == "tabela"]
+    assert len(tabelas) == 14
+    for i in tabelas:
+        assert blocos[i + 1]["tipo"] == "paragrafo" and blocos[i + 1]["classe"] == "fonte", blocos[i - 1]["texto"]
+    assert ent.tabelas_sem_fonte(blocos) == []
+    blocos_tab = [b for b in _blocos_html(_html_fonte(ent)) if "<table>" in b]
+    assert len(blocos_tab) == 14 and all('<p class="fonte">' in b for b in blocos_tab)
+    fonte_t01 = '<p class="fonte">Fonte: <code>results/tables/e3_t01_metricas.csv</code>.</p>'
+    for rotulo in ("Tabela 3 —", "Tabela 3b —", "Tabela 6 —", "Tabela 6b —"):
+        bloco = next(b for b in blocos_tab if f"<strong>{rotulo}" in b)
+        assert bloco.rstrip().endswith(fonte_t01), rotulo
+
+
+def test_tabelas_sem_fonte_aponta_a_legenda(ent) -> None:
+    """``tabelas_sem_fonte`` devolve a legenda da tabela sem fonte e nada quando a fonte vem logo abaixo."""
+    tab = "| a | b |\n|---|---|\n| 1 | 2 |\n"
+    sem = ent.blocos_markdown(f"**Tabela X — Teste.**\n\n{tab}\nTexto corrido.\n")
+    com = ent.blocos_markdown(f"**Tabela X — Teste.**\n\n{tab}\nFonte: teste.\n")
+    assert ent.tabelas_sem_fonte(sem) == ["**Tabela X — Teste.**"]
+    assert ent.tabelas_sem_fonte(com) == []
+    with pytest.raises(AssertionError, match="sem a fonte"):
+        ent.agrupar_blocos('<p class="legenda">L</p>\n<table><tr><td>1</td></tr></table>\n<p>texto</p>')
+
+
 VETADOS = ("centenas de séries", "isola a classe", "isola a contribuição da classe", "quase linear", "vence",
            "melhor modelo", "3.13", "não se aplica", "mede o viés", "Semana 15")
 

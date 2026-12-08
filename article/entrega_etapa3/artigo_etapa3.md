@@ -221,7 +221,7 @@ que recalcula métricas e testes DM sem usar o pacote do projeto. Código testad
 
 ### 5.1 Acurácia no recorte completo (2014–2025)
 
-A Tabela 3 traz o RMSE e o MAE de cada modelo na janela expansiva (entre parênteses, a
+As Tabelas 3 e 3b trazem o RMSE e o MAE de cada modelo na janela expansiva (entre parênteses, a
 razão ao AR-sazonal). O menor RMSE coube ao AR-sazonal em h = 2, 3, 6 e 12 e ao SARIMA em
 h = 1 (0,3354 contra 0,3355 do AR-sazonal). Ridge e Random Forest tiveram RMSE maior que o
 do AR-sazonal em todos os horizontes, com razões de 1,009 a 1,087. Pelo MAE, o quadro
@@ -242,6 +242,8 @@ horizontes pelo RMSE.
 | Ridge | 0,3386 (1,009) | 0,3701 (1,010) | 0,3787 (1,009) | 0,3890 (1,038) | 0,3966 (1,046) |
 | Random Forest | 0,3397 (1,012) | 0,3789 (1,034) | 0,3956 (1,054) | 0,4072 (1,087) | 0,3891 (1,027) |
 <!-- /TAB3_RMSE -->
+
+Fonte: `results/tables/e3_t01_metricas.csv`.
 
 **Tabela 3b — MAE (p.p.) e razão ao AR-sazonal, janela expansiva, recorte completo (N = 144).**
 
@@ -392,6 +394,8 @@ de diferença" (Tabela 4).
 | Random Forest | 0,3431 (1,014) | 0,3967 (1,057) | 0,4034 (1,065) | 0,4119 (1,037) | 0,4148 (1,038) |
 <!-- /TAB6_DESL -->
 
+Fonte: `results/tables/e3_t01_metricas.csv`.
+
 **Tabela 6b — RMSE (p.p.) e razão ao AR-sazonal por recorte, janela deslizante de 96 meses.**
 
 <!-- TAB6_DESL_SUB -->
@@ -439,8 +443,10 @@ de AR-sazonal, Ridge e Random Forest é pequeno em h = 1 e h = 12 (até 0,019 p.
 absoluto na janela expansiva e até 0,031 na deslizante). Por triênio, na janela expansiva, o
 sinal alterna: positivo (os modelos subestimaram a inflação) em 2014–2016 e 2020–2022,
 negativo (superestimaram) em 2017–2019 e 2023–2025. Em h = 12, os três modelos têm o mesmo
-sinal nos quatro triênios; em h = 1, também, exceto em 2020–2022. O viés
-cresce com o horizonte; o maior em valor absoluto foi −0,275 p.p. (Ridge, janela deslizante,
+sinal nos quatro triênios; em h = 1, também, exceto em 2020–2022. Em geral, o
+viés cresce em valor absoluto com o horizonte: nos 24 casos por triênio (janela, triênio,
+modelo), ele é maior em h = 12 que em h = 1, mas cresce a cada horizonte (h = 1, 2, 3, 6 e
+12) em apenas 14 deles. O maior em valor absoluto foi −0,275 p.p. (Ridge, janela deslizante,
 h = 12, 2017–2019).
 
 **Tabela 7 — Viés médio (p.p., observado − previsto) por regime, janela expansiva.**
@@ -517,8 +523,8 @@ dados a partir de 2005-12 (o primeiro mês-base do treino do ML), o AR-sazonal t
 Forest, comparados a ele, tiveram razões de RMSE de 1,009 e 1,012, com p de Holm de 1,000.
 A diferença de amostra não altera a análise principal.
 
-**Distribuição dos erros (Tabela 9, `e3_t10`).** Na janela expansiva, em h = 1, o Random
-Forest teve a menor mediana do erro absoluto (0,176 p.p., contra 0,216 do AR-sazonal e 0,210
+**Distribuição dos erros (Tabela 9, `e3_t10`).** Na janela expansiva, em h = 1, entre os três
+modelos da Tabela 9 (AR-sazonal, Ridge e Random Forest), o Random Forest teve a menor mediana do erro absoluto (0,176 p.p., contra 0,216 do AR-sazonal e 0,210
 da Ridge), mas o maior erro absoluto máximo (1,548 p.p., contra 1,309 e 1,381) e a maior
 participação dos 5 maiores erros quadráticos no EQM (0,341, contra 0,320 e 0,318). Esse padrão
 descreve a divergência entre MAE e RMSE do Random Forest em h = 1. Nos 70 grupos (janela, h,
@@ -678,7 +684,9 @@ flexibilidade do modelo. Nenhum dado da extensão foi baixado até esta versão.
 | EPU | G2 | Variação ou diferença (nunca o nível bruto) | Até o dia 15 do mês seguinte a m(t) | fonte e defasagem documentadas antes de rodar (Fase EXT) |
 
 Fonte: Elaboração própria (DEC-026). Modelos: ARX-sazonal (MQO), Ridge, LASSO e RF em G1 e G2.
-Inferência: Holm próprio da família "extensão"; veredito pela DEC-016.
+Inferência: Holm próprio da família "extensão"; veredito pela DEC-016. Em h = 1, o Focus do
+dia 15 funciona quase como um *nowcast* do mês-alvo, o que dá a G1 e G2 uma vantagem de
+informação nesse horizonte (DEC-026).
 
 ## 7 Considerações finais
 

@@ -307,11 +307,29 @@ def tamanho_figura_cm(caminho: Path) -> tuple[float, float]:
     return largura, altura
 
 
+def tabelas_sem_fonte(blocos: list[dict]) -> list[str]:
+    """Devolve a legenda (ou a 1ª célula) de cada tabela que NÃO tem uma linha "Fonte:" própria logo abaixo.
+
+    Usada como trava na montagem do DOCX e do PDF: toda tabela da entrega precisa da sua fonte
+    imediatamente depois dela (padrão ABNT), e a lista devolvida tem de ser vazia.
+    """
+    faltando = []
+    for i, b in enumerate(blocos):
+        if b["tipo"] != "tabela":
+            continue
+        seguinte = blocos[i + 1] if i + 1 < len(blocos) else {}
+        if not (seguinte.get("tipo") == "paragrafo" and seguinte.get("classe") == "fonte"):
+            anterior = blocos[i - 1] if i > 0 else {}
+            faltando.append(anterior.get("texto", "") if anterior.get("classe") == "legenda" else " | ".join(b["cabecalho"]))
+    return faltando
+
+
 def montar_docx(texto_md: str, base: Path, destino: Path, titulo: str = "Artigo") -> dict:
     """Grava ``destino`` (DOCX) a partir do Markdown; imagens resolvidas a partir da pasta ``base``. Devolve contagens.
 
     O ZIP é determinístico (datas fixas), de modo que a mesma fonte gera os mesmos bytes.
-    Assert: toda imagem citada existe.
+    Asserts: toda imagem citada existe; toda tabela tem a sua linha "Fonte:" logo abaixo (presa
+    à tabela pelo ``keepNext`` das linhas).
     """
     corpo, midias, contagem = [], [], {"tabelas": 0, "imagens": 0, "paragrafos": 0}
 
@@ -342,7 +360,10 @@ def montar_docx(texto_md: str, base: Path, destino: Path, titulo: str = "Artigo"
                 corpo.append(_paragrafo(b["texto"], estilo))
                 contagem["paragrafos"] += 1
 
-    renderizar(blocos_markdown(texto_md))
+    blocos = blocos_markdown(texto_md)
+    sem_fonte = tabelas_sem_fonte(blocos)
+    assert not sem_fonte, f"Tabela(s) sem linha 'Fonte:' logo abaixo: {sem_fonte}"
+    renderizar(blocos)
     p = PAGINA
     sect = (f'<w:sectPr><w:headerReference w:type="default" r:id="rIdCab"/><w:pgSz w:w="{p["largura"]}" '
             f'w:h="{p["altura"]}"/><w:pgMar w:top="{p["topo"]}" w:right="{p["direita"]}" w:bottom="{p["base"]}" '
@@ -407,11 +428,15 @@ def agrupar_blocos(html_corpo: str) -> str:
     """Envolve cada legenda com a sua tabela ou figura (e a linha "Fonte:" logo abaixo, se houver) num ``div.bloco``.
 
     Com ``CSS_BLOCOS`` (``break-inside: avoid``), a impressão não separa a legenda da tabela
-    nem a tabela da sua fonte entre páginas. Assert: toda legenda fica dentro de um bloco.
+    nem a tabela da sua fonte entre páginas. Asserts: toda legenda fica dentro de um bloco e
+    todo bloco de tabela contém a sua linha "Fonte:".
     """
     saida = RE_BLOCO.sub(lambda m: f'<div class="bloco">{m.group(1)}\n{m.group(2)}{m.group(3)}</div>', html_corpo)
     soltas = re.sub(r'<div class="bloco">.*?</div>', "", saida, flags=re.DOTALL).count('<p class="legenda">')
     assert soltas == 0, f"{soltas} legenda(s) sem tabela ou figura logo abaixo"
+    tabelas_sem_fonte_html = [b for b in re.findall(r'<div class="bloco">.*?</div>', saida, re.DOTALL)
+                              if "<table>" in b and '<p class="fonte">' not in b]
+    assert not tabelas_sem_fonte_html, f"{len(tabelas_sem_fonte_html)} tabela(s) sem a fonte dentro do bloco"
     return saida
 
 
