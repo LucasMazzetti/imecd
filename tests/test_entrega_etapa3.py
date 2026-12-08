@@ -255,7 +255,7 @@ def test_legenda_presa_a_tabela(ent) -> None:
     assert ".bloco { break-inside: avoid; page-break-inside: avoid;" in html
     blocos = _blocos_html(html)
     n_legendas = html.count('<p class="legenda">')
-    assert n_legendas == len(blocos) == 20  # 13 tabelas + Quadro 1 + 6 figuras
+    assert n_legendas == len(blocos) == 21  # 13 tabelas + Quadros 1 e 2 + 6 figuras
     for b in blocos:
         assert re.match(r'<p class="legenda">.*?</p>\n(<table>|<img )', b, re.DOTALL), b[:80]
     assert '<div class="bloco"><p class="legenda"><strong>Tabela 6b' in html
@@ -281,12 +281,12 @@ def test_toda_tabela_tem_fonte_propria(ent) -> None:
     """Toda tabela da fonte de entrega (inclusive Tabelas 3 e 6) tem a sua linha "Fonte:" logo abaixo, no mesmo bloco."""
     blocos = ent.blocos_markdown(FONTE.read_text(encoding="utf-8"))
     tabelas = [i for i, b in enumerate(blocos) if b["tipo"] == "tabela"]
-    assert len(tabelas) == 14
+    assert len(tabelas) == 15  # 13 tabelas + Quadros 1 e 2
     for i in tabelas:
         assert blocos[i + 1]["tipo"] == "paragrafo" and blocos[i + 1]["classe"] == "fonte", blocos[i - 1]["texto"]
     assert ent.tabelas_sem_fonte(blocos) == []
     blocos_tab = [b for b in _blocos_html(_html_fonte(ent)) if "<table>" in b]
-    assert len(blocos_tab) == 14 and all('<p class="fonte">' in b for b in blocos_tab)
+    assert len(blocos_tab) == 15 and all('<p class="fonte">' in b for b in blocos_tab)
     fonte_t01 = '<p class="fonte">Fonte: <code>results/tables/e3_t01_metricas.csv</code>.</p>'
     for rotulo in ("Tabela 3 —", "Tabela 3b —", "Tabela 6 —", "Tabela 6b —"):
         bloco = next(b for b in blocos_tab if f"<strong>{rotulo}" in b)
@@ -302,6 +302,33 @@ def test_tabelas_sem_fonte_aponta_a_legenda(ent) -> None:
     assert ent.tabelas_sem_fonte(com) == []
     with pytest.raises(AssertionError, match="sem a fonte"):
         ent.agrupar_blocos('<p class="legenda">L</p>\n<table><tr><td>1</td></tr></table>\n<p>texto</p>')
+
+
+def test_numeracao_das_tabelas_em_ordem_de_aparicao() -> None:
+    """Legendas de tabela numeradas em ordem de aparição (ABNT): 1, 2, 3, 3b, 4, ..., 11; quadros 1 e 2."""
+    texto = FONTE.read_text(encoding="utf-8")
+    tabelas = re.findall(r"^\*\*Tabela (\d+b?) —", texto, re.MULTILINE)
+    assert tabelas == ["1", "2", "3", "3b", "4", "5", "6", "6b", "7", "8", "9", "10", "11"]
+    assert re.findall(r"^\*\*Quadro (\d+) —", texto, re.MULTILINE) == ["1", "2"]
+    assert "**Tabela 1 — Literatura comparada.**" in texto
+    assert "**Tabela 2 — Estatísticas descritivas da variação mensal do IPCA (%).**" in texto
+    assert "As estatísticas descritivas (Tabela 2)" in texto
+
+
+def test_declaracao_de_ia_em_quadro(ent) -> None:
+    """Declaração de IA em quadro (ferramenta, etapa e uso, conferência do autor), com fonte e sem nota interna."""
+    texto = FONTE.read_text(encoding="utf-8")
+    secao = texto.split("## Declaração de uso de inteligência artificial generativa", 1)[1].split("\n## ", 1)[0]
+    assert "**Quadro 2 — Declaração de uso de inteligência artificial generativa.**" in secao
+    assert "| Ferramenta | Etapa e uso | O que o autor conferiu |" in secao
+    assert "Fonte: Elaboração própria a partir de `docs/registro_uso_ia.md`." in secao
+    for ferramenta in ("Gemini (Gem", "Gemini com Antigravity", "ChatGPT", "Claude (claude.ai)", "Claude Code", "Codex"):
+        assert f"| {ferramenta}" in secao, ferramenta
+    assert "NotebookLM" not in secao and "deve ser conferido pelo autor" not in secao
+    blocos = ent.blocos_markdown(secao)
+    i = next(k for k, b in enumerate(blocos) if b["tipo"] == "tabela")
+    assert blocos[i - 1]["classe"] == "legenda" and blocos[i + 1]["classe"] == "fonte"
+    assert all(len(linha) == 3 for linha in blocos[i]["linhas"]) and len(blocos[i]["linhas"]) == 6
 
 
 VETADOS = ("centenas de séries", "isola a classe", "isola a contribuição da classe", "quase linear", "vence",

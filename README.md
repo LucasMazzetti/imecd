@@ -3,6 +3,18 @@
 **Autor:** Lucas Sanábio Mazzetti Ferreira (Faculdade de Economia — UFJF)  
 **Disciplina:** Introdução à Modelagem Econômica e Ciência de Dados (IMECD) — Prof. Dr. Paulo César Coimbra Lisbôa
 
+## Entrega da Etapa 3
+
+- **Artigo (PDF, padrão ABNT):** [`article/entrega_etapa3/artigo_etapa3.pdf`](article/entrega_etapa3/artigo_etapa3.pdf); versão editável em [`artigo_etapa3.docx`](article/entrega_etapa3/artigo_etapa3.docx).
+- **Fonte única do texto:** [`article/entrega_etapa3/artigo_etapa3.md`](article/entrega_etapa3/artigo_etapa3.md); o DOCX e o PDF são gerados dela por `python scripts\gerar_entrega_etapa3.py`.
+- **Notebooks:** [`notebooks/02_etapa3_robustez.ipynb`](notebooks/02_etapa3_robustez.ipynb) (leitura dos resultados da Etapa 3) e [`notebooks/01_semana10_EDA_modelagem.ipynb`](notebooks/01_semana10_EDA_modelagem.ipynb) (Etapa 2, congelado).
+- **Dados:** [`data/raw/`](data/raw/), extração congelada da Tabela 1737 do SIDRA (17/10/2026), com SHA-256 em [`data/raw/SHA256SUMS.txt`](data/raw/SHA256SUMS.txt).
+- **Resultados:** pasta [`results/`](results/), com previsões em [`results/predictions/`](results/predictions/), tabelas em [`results/tables/`](results/tables/) e figuras em [`results/figures/`](results/figures/).
+- **Decisões pré-registradas:** [`docs/diario_decisoes.md`](docs/diario_decisoes.md).
+- **Reprodução:** os 3 comandos da seção [Reprodução em 3 Comandos](#reprodução-em-3-comandos-powershell).
+- **Uso de IA generativa:** seção [Declaração de Uso de IA Generativa](#declaração-de-uso-de-ia-generativa) e registro detalhado em [`docs/registro_uso_ia.md`](docs/registro_uso_ia.md).
+- **Repositório público:** https://github.com/LucasMazzetti/imecd.
+
 ## Objetivo e Pergunta de Pesquisa
 
 Este repositório investiga de forma empírica e auditável a seguinte pergunta de pesquisa:
@@ -16,18 +28,6 @@ O estudo avalia previsões para a variação mensal do IPCA (IBGE/SIDRA, Tabela 
 - **Etapa 3 (protocolo P3 pré-registrado; alvos 2014-01 a 2025-12, N = 144; h ∈ {1, 2, 3, 6, 12}; janelas expansiva e deslizante de 96 meses; 7 modelos):** pelo critério fixado antes dos resultados (DEC-016: razão RMSE < 1 **e** p-valor Diebold-Mariano/HLN ajustado por Holm < 0,05), **nos 20 pares que comparam Ridge e Random Forest com o AR-sazonal não há evidência de diferença**. As razões de RMSE da Ridge e do Random Forest ao AR-sazonal ficaram entre 1,009 e 1,087, e os p-valores de Holm entre 0,289 e 1,000.
 - **Etapa 2 (Semana 10; h = 1, alvos 2013–2025, N = 156):** o AR-sazonal (`ARIMA(p,0,0)` com dummies) teve o menor RMSE (0,3251 p.p.) e o Random Forest o menor MAE (0,2401 p.p.), sem diferença significativa entre AR-sazonal, Ridge e Random Forest. A Etapa 3 reproduz esses números na âncora h = 1.
 - Fontes: `results/tables/e3_t01_metricas.csv` e `results/tables/e3_t02_dm.csv` (Etapa 3) e `results/semana10/` (Etapa 2, congelado). Os números deste README são conferidos por `tests/test_encerramento.py`.
-
-## Entrega da Etapa 3
-
-- **Artigo (PDF, padrão ABNT):** [`article/entrega_etapa3/artigo_etapa3.pdf`](article/entrega_etapa3/artigo_etapa3.pdf); versão editável em [`artigo_etapa3.docx`](article/entrega_etapa3/artigo_etapa3.docx).
-- **Fonte única do texto:** [`article/entrega_etapa3/artigo_etapa3.md`](article/entrega_etapa3/artigo_etapa3.md); o DOCX e o PDF são gerados dela por `python scripts\gerar_entrega_etapa3.py`.
-- **Notebooks:** [`notebooks/02_etapa3_robustez.ipynb`](notebooks/02_etapa3_robustez.ipynb) (leitura dos resultados da Etapa 3) e [`notebooks/01_semana10_EDA_modelagem.ipynb`](notebooks/01_semana10_EDA_modelagem.ipynb) (Etapa 2, congelado).
-- **Dados:** [`data/raw/`](data/raw/), extração congelada da Tabela 1737 do SIDRA (17/10/2026), com SHA-256 em [`data/raw/SHA256SUMS.txt`](data/raw/SHA256SUMS.txt).
-- **Resultados:** previsões em [`results/predictions/`](results/predictions/), tabelas em [`results/tables/`](results/tables/) e figuras em [`results/figures/`](results/figures/).
-- **Decisões pré-registradas:** [`docs/diario_decisoes.md`](docs/diario_decisoes.md).
-- **Reprodução:** os 3 comandos da seção [Reprodução em 3 Comandos](#reprodução-em-3-comandos-powershell).
-- **Uso de IA generativa:** seção [Declaração de Uso de IA Generativa](#declaração-de-uso-de-ia-generativa) e registro detalhado em [`docs/registro_uso_ia.md`](docs/registro_uso_ia.md).
-- **Repositório público:** https://github.com/LucasMazzetti/imecd.
 
 ## Reprodução em 3 Comandos (PowerShell)
 

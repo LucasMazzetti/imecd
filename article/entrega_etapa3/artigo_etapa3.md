@@ -102,7 +102,7 @@ de Holm (1979) para comparações múltiplas são as referências de método. Os
 Hoerl e Kennard (1970), para a Ridge, Breiman (2001), para o Random Forest, e Box et al.
 (2015), para ARIMA e SARIMA.
 
-**Tabela 2 — Literatura comparada.**
+**Tabela 1 — Literatura comparada.**
 
 | Estudo | Série e período | Preditores | Horizontes | Modelos | Desenho de avaliação | Resultado relatado |
 |---|---|---|---|---|---|---|
@@ -119,9 +119,9 @@ A série é a variação mensal do IPCA (IBGE/SIDRA, Tabela 1737, variável 63),
 de 2005-01 a 2025-12 (252 meses), lida de uma extração congelada em 17/10/2026
 cuja integridade é conferida por SHA-256 em cada execução. A Figura 1 mostra a série, a
 média móvel e o desvio-padrão móvel de 12 meses; a Figura 2, o padrão sazonal e as funções
-de autocorrelação. As estatísticas descritivas (Tabela 1) são as da Semana 10 (`t01`).
+de autocorrelação. As estatísticas descritivas (Tabela 2) são as da Semana 10 (`t01`).
 
-**Tabela 1 — Estatísticas descritivas da variação mensal do IPCA (%).**
+**Tabela 2 — Estatísticas descritivas da variação mensal do IPCA (%).**
 
 <!-- TAB1_DESC -->
 | Estatística | 2005–2025 | Treino inicial 2005–2012 | Avaliação 2013–2025 | 2013–2016 | 2017–2019 | 2020–2022 | 2023–2025 |
@@ -703,16 +703,21 @@ basta para ganhar de um autorregressivo sazonal bem especificado.
 ## Declaração de uso de inteligência artificial generativa
 
 O registro contínuo, com data, ferramenta, pacote de trabalho, finalidade, o que foi aceito, o que
-foi rejeitado ou corrigido e a verificação feita, está em `docs/registro_uso_ia.md`. Pelo
-registro do repositório, foram usadas:
+foi rejeitado ou corrigido e a verificação feita, está em `docs/registro_uso_ia.md`. O Quadro 2
+resume, por ferramenta, a etapa e o uso e o que o autor conferiu.
 
-- **Claude Code (Claude Opus 5.5):** implementação do núcleo econométrico e de ML, executor, métricas e
-  inferência, diagnósticos, figuras, painel, notebook da Etapa 3 e estruturação deste texto;
-- **Codex:** revisões independentes do código e recálculo cruzado de métricas e testes;
-- **Antigravity:** estrutura inicial do repositório e do ambiente (registrado como
-  "Antigravity / Codex");
-- **ChatGPT e Gemini:** revisões críticas do plano de conclusão. O uso nas
-  etapas anteriores deve ser conferido pelo autor e declarado conforme o uso real.
+**Quadro 2 — Declaração de uso de inteligência artificial generativa.**
+
+| Ferramenta | Etapa e uso | O que o autor conferiu |
+|---|---|---|
+| Gemini (Gem "Coordenador IMECD") | Etapa 3: revisão crítica do Plano de Conclusão v7 e sequência dos prompts para Claude Code, Codex e Antigravity | Cada crítica foi aceita ou rejeitada com justificativa (Seção 4 do plano); as evidências de cada pedido são as saídas literais dos comandos, coladas pelo autor |
+| Gemini com Antigravity | Antes da Etapa 2: código do repositório anterior (V6); Etapa 3: estrutura inicial do repositório e do ambiente (registrada como "Antigravity / Codex") | Resultados do V6 não usados neste artigo; SHA-256 dos dados congelados, verificador e testes do ambiente |
+| ChatGPT | Etapa 3: planejamento da etapa, revisão crítica do plano e prompt do painel | Críticas aceitas e rejeitadas com justificativa (Seção 4 do plano) |
+| Claude (claude.ai) | Etapa 2: notebook da Semana 10; Etapa 3: auditoria, Plano de Conclusão v7 e especificação do projeto | Notebook da Semana 10 reexecutado no computador do autor com resultados idênticos; decisões metodológicas aprovadas pelo autor e registradas em `docs/diario_decisoes.md` |
+| Claude Code (Claude Opus 5.5) | Etapa 3: implementação do protocolo P3, métricas e inferência, diagnósticos, figuras, painel, notebook da Etapa 3, estruturação deste texto e diagramação do DOCX e do PDF | Testes automáticos e verificador que recalcula métricas e testes sem o pacote do projeto, com as saídas literais em cada relatório |
+| Codex | Etapa 3: revisões independentes do código e recálculo cruzado de métricas e testes | Pendências de cada revisão corrigidas e conferidas de novo antes da incorporação ao repositório |
+
+Fonte: Elaboração própria a partir de `docs/registro_uso_ia.md`.
 
 O uso foi crítico: as implementações foram conferidas por testes automáticos, por um verificador
 que recalcula métricas e testes sem o pacote do projeto e por revisões cruzadas; as críticas
