@@ -53,17 +53,17 @@ python scripts\conferir_encerramento.py    # pendências para a release final (W
 Painel: abrir docs\index.html
 
 **Como abrir o painel:** dê dois cliques em `docs/index.html` (abre no navegador, funciona sem internet; tecla P liga o modo apresentação; tecla S liga o modo seminário, que percorre as telas citadas no roteiro do seminário). Depois de publicar o repositório, o mesmo painel pode ser servido pelo GitHub Pages a partir da pasta `docs/` (Settings → Pages → branch principal, pasta `/docs`).
-- `article/`: rascunho, artigo final (versão de trabalho), literatura comparada, revisão por pares e seminário.
+- `article/`: rascunho, artigo final (versão de trabalho), literatura comparada, revisão por pares e seminário; `article/entrega_etapa3/artigo_etapa3.md` é a fonte única da entrega da Etapa 3 (DOCX e PDF gerados por `scripts\gerar_entrega_etapa3.py`).
 
 ## Situação da Entrega Final
 
 A release final (`git tag v1.0-final`, WP-17) ainda **não** foi criada, porque dependem de ação do autor:
 
 - **WP-14:** entrega do rascunho e registro dos comentários da revisão por pares (`article/revisao_pares.md`);
-- **WP-15:** redação final do artigo, conferência das referências na fonte (itens NÃO VERIFICADO) e link do repositório (`article/checklist_wp15.md`);
+- **WP-15:** redação final do artigo e conferência das referências na fonte (itens NÃO VERIFICADO em `article/artigo_final.md`; `article/checklist_wp15.md`);
 - **WP-16:** dois ensaios cronometrados abaixo de 10 minutos (`article/seminario/ensaios.md`).
 
-Link do repositório público: **NÃO VERIFICADO** (a definir). A lista atualizada é impressa por `scripts\conferir_encerramento.py`.
+Link do repositório público: https://github.com/LucasMazzetti/imecd. A lista atualizada é impressa por `scripts\conferir_encerramento.py`.
 
 ## Declaração de Uso de IA Generativa
 

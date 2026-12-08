@@ -20,12 +20,16 @@ a release e 1 se houver pendência.
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 TAG_RELEASE = "v1.0-final"
+# "NÃO VERIFICADO" (ou "NAO VERIFICADO") com qualquer separação: espaços, tabulações, quebras de
+# linha e marcadores de citação ("> ") do Markdown; vale também para VERIFICADA/VERIFICADOS.
+RE_NAO_VERIFICADO = re.compile(r"N[ÃA]O(?:[ \t]|\r?\n[ \t]*(?:>[ \t]*)*)+VERIFICAD")
 COMANDOS_README = (
     "python -m venv .venv; .\\.venv\\Scripts\\Activate.ps1; python -m pip install -r requirements.txt",
     "python verificar_resultados.py",
@@ -39,6 +43,15 @@ def _modulo(nome: str, raiz: Path = RAIZ):
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     return modulo
+
+
+def contar_nao_verificado(texto: str) -> int:
+    """Conta as marcações "NÃO VERIFICADO"/"NAO VERIFICADO" em ``texto``, inclusive quando quebradas entre linhas.
+
+    Reconhece a marcação com um ou mais espaços, tabulações ou quebras de linha entre as duas
+    palavras (também dentro de citação em Markdown, com "> " no início da linha seguinte).
+    """
+    return len(RE_NAO_VERIFICADO.findall(texto))
 
 
 def tag_existe(raiz: Path = RAIZ, tag: str = TAG_RELEASE) -> bool:
@@ -62,7 +75,7 @@ def pendencias(raiz: Path = RAIZ, verificar_tag: bool = True) -> list[dict]:
                       len(registros) > 0 and not problemas,
                       f"{len(registros)} comentário(s), {len(problemas)} problema(s) em article/revisao_pares.md"))
     artigo = (raiz / "article" / "artigo_final.md").read_text(encoding="utf-8")
-    n_nv = artigo.count("NÃO VERIFICAD")
+    n_nv = contar_nao_verificado(artigo)
     itens.append(item("WP-15", "artigo final sem itens NÃO VERIFICADO (literatura, referências e link)", n_nv == 0,
                       f"{n_nv} ocorrência(s) de NÃO VERIFICADO em article/artigo_final.md"))
     trabalho = "NÃO é a versão" in artigo

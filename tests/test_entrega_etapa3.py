@@ -190,12 +190,14 @@ def test_helpers_xml(ent) -> None:
 
 
 def test_gerar_sem_pdf_na_copia(ent, tmp_path: Path) -> None:
-    """``gerar`` numa cópia mínima grava o DOCX com as 10 tabelas e 6 figuras da fonte de entrega."""
+    """``gerar`` numa cópia mínima grava o DOCX com todas as tabelas e as 6 figuras da fonte de entrega."""
     (tmp_path / "article" / "entrega_etapa3").mkdir(parents=True)
     shutil.copy(FONTE, tmp_path / "article" / "entrega_etapa3")
     shutil.copytree(RAIZ / "results" / "figures", tmp_path / "results" / "figures")
     r = ent.gerar(tmp_path, informar=lambda *_: None, com_pdf=False)
-    assert r == {"tabelas": 10, "imagens": 6, "paragrafos": r["paragrafos"], "paginas_pdf": None}
+    n_tabelas = sum(b["tipo"] == "tabela" for b in ent.blocos_markdown(FONTE.read_text(encoding="utf-8")))
+    assert n_tabelas >= 10  # as 10 tabelas da versão de 4a, mais as acrescentadas depois
+    assert r == {"tabelas": n_tabelas, "imagens": 6, "paragrafos": r["paragrafos"], "paginas_pdf": None}
     assert (tmp_path / "article" / "entrega_etapa3" / "artigo_etapa3.docx").exists()
 
 

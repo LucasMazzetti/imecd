@@ -49,12 +49,12 @@ professor da disciplina, é:
 > precisão do que modelos estatísticos tradicionais, quando avaliados fora da amostra?*
 
 A contribuição é um **experimento controlado sobre o conjunto de informação**. Os estudos
-brasileiros que encontram ganhos do ML trabalham em ambientes ricos em dados, com centenas
-de séries (Seção 2). Aqui, todos os modelos recebem apenas a história do IPCA, com as mesmas
-origens de previsão, os mesmos alvos e as mesmas regras de disponibilidade da informação.
-Isso isola a contribuição da **classe de modelo** (linear regularizado ou árvores, contra
-autorregressivo) da contribuição do **conjunto de informação**. Um resultado nulo bem
-demonstrado é, nesse desenho, um resultado.
+brasileiros que encontram ganhos do ML trabalham em ambientes ricos em dados, com 501 séries
+(ARAUJO; GAGLIANONE, 2022) (Seção 2). Aqui, todos os modelos recebem apenas a história do IPCA,
+com as mesmas origens de previsão, os mesmos alvos e as mesmas regras de disponibilidade da
+informação. O desenho compara classes de modelo com o mesmo conjunto de informação (só a
+história do IPCA); em h > 1, a comparação também mistura previsão direta (ML) e iterada
+(AR/SARIMA). Um resultado nulo bem demonstrado é, nesse desenho, um resultado.
 
 A Etapa 2 (Semana 10) avaliou h = 1 com 156 previsões (alvos de 2013 a 2025): o ARIMA (AR
 sazonal) teve o menor RMSE e o Random Forest o menor MAE, sem diferença significativa entre
@@ -69,55 +69,54 @@ tende ou não a ganhar; a Seção 7 conclui.
 ## 2 Revisão da literatura
 
 **Evidência brasileira em ambientes ricos em dados.** Garcia, Medeiros e Vasconcelos (2017)
-estudam a inflação brasileira em tempo real, em ambiente rico em dados, com as previsões do
-Focus como referência e como regressor. Araujo e Gaglianone (2023) comparam 50 métodos com
-501 séries para o Brasil, em vários horizontes, e não encontram um modelo universalmente
-melhor. O número exato de preditores, os horizontes e as condições em que o ML venceu em
-Garcia, Medeiros e Vasconcelos (2017) estão **NÃO VERIFICADOS**.
+preveem o IPCA mensal em tempo real (jan/2003–dez/2015) com 93 preditores candidatos (59
+macroeconômicos e 34 de previsões de especialistas), em horizontes de 1 a 12 meses com
+previsão direta; a previsão de h = 1 é feita cinco dias antes da divulgação. Com janela móvel
+de 9 anos e 48 previsões (jan/2012–dez/2015), avaliadas por RMSE, MAE, MCS e o teste de
+Giacomini-White, os modelos tipo LASSO tiveram os menores erros em h = 1 e 2 (em h = 1, sem
+diferença estatística do Focus), e o CSR, em h = 3 a 12. Araujo e Gaglianone (2022; 2023)
+comparam 50 métodos, de ARMA, VAR e curva de Phillips a ridge, lasso, elastic net, Random
+Forest, XGBoost, redes neurais, Focus e combinações, com 501 séries (167 variáveis × 3
+defasagens), para o IPCA mensal e em 12 meses (jan/2004–ago/2021) e h = 1 a 18. Em janela
+expansiva, com 92 previsões fora da amostra avaliadas por EQM e pelo teste de Diebold-Mariano
+contra o ARMA, nenhum método é o melhor em todos os casos, e o ML supera os modelos
+econométricos tradicionais em muitos casos.
 
-**Evidência internacional.** Medeiros et al. (2021) usam mais de 500 preditores para os EUA;
-servem como referência de método, não como evidência sobre o IPCA. Stock e Watson (2007) e
-Goulet Coulombe et al. (2022) constam como verificados na Semana 10, mas o conteúdo a ser
-citado (país, preditores, horizontes, desenho e quando o ML venceu) está **NÃO VERIFICADO**
-e não é descrito aqui.
+**Evidência internacional.** A literatura internacional discute se o aprendizado de máquina
+ajuda a prever a inflação em ambientes ricos em dados (MEDEIROS et al., 2021) e, de modo mais
+geral, em séries macroeconômicas (GOULET COULOMBE et al., 2022). Stock e Watson (2007)
+discutem por que a inflação dos EUA ficou mais difícil de prever. Marcellino, Stock e Watson
+(2006) comparam previsões diretas e iteradas em vários passos com modelos AR; esse ponto
+importa aqui porque, em h > 1, o Ridge e o RF usam previsão direta e o AR-sazonal e o SARIMA
+usam previsão iterada.
 
-**Quando o ML vence: leitura provisória.** Na evidência já documentada, os ganhos do ML
-aparecem associados a conjuntos de informação amplos (centenas de séries), e mesmo nesse
-caso Araujo e Gaglianone (2023) não encontram um vencedor universal. Este trabalho testa o
-caso complementar: o que resta da vantagem do ML quando o conjunto de informação é só a
-série a prever.
-
-**Previsão direta × iterada.** Os modelos de ML deste trabalho preveem cada horizonte
-diretamente; o AR-sazonal e o SARIMA iteram previsões de um passo. A referência prevista
-para essa discussão, Marcellino, Stock e Watson (2006), está **NÃO VERIFICADA**.
+**Onde aparecem os ganhos do ML.** Na evidência brasileira descrita acima, os ganhos do ML
+aparecem com conjuntos de informação amplos (93 candidatos em Garcia, Medeiros e Vasconcelos,
+2017; 501 séries em Araujo e Gaglianone, 2022), e mesmo nesse caso nenhum método é o melhor
+em todos os casos (ARAUJO; GAGLIANONE, 2022). Este trabalho testa o caso complementar: o que
+resta da vantagem do ML quando o conjunto de informação é só a série a prever.
 
 **Inferência.** O teste de igual acurácia preditiva de Diebold e Mariano (1995), com a
 correção de Harvey, Leybourne e Newbold (1997), a variância de Newey e West (1987) e o ajuste
-de Holm (1979) para comparações múltiplas são as referências de método (verificadas na
-Semana 10). Os modelos seguem Hoerl e Kennard (1970), para a Ridge, Breiman (2001), para o
-Random Forest, e Box et al. (2015), para ARIMA e SARIMA.
+de Holm (1979) para comparações múltiplas são as referências de método. Os modelos seguem
+Hoerl e Kennard (1970), para a Ridge, Breiman (2001), para o Random Forest, e Box et al.
+(2015), para ARIMA e SARIMA.
 
-**Tabela 2 — Literatura comparada (versão de trabalho; NV = NÃO VERIFICADO).**
+**Tabela 2 — Literatura comparada.**
 
-<!-- TAB2_LIT -->
-| Estudo | País/série | Nº de preditores | Horizontes | Modelos | Desenho de avaliação | Quando o ML venceu | Relação com este trabalho |
-|---|---|---|---|---|---|---|---|
-| Garcia, Medeiros e Vasconcelos (2017), *International Journal of Forecasting*, v. 33, n. 3, p. 679–693 | Brasil; inflação brasileira em tempo real | NV (o plano diz só "ambiente rico em dados") | NV | NV (o plano cita as previsões Focus como referência e como regressor) | Tempo real; Focus como referência (demais detalhes NV) | NV | Exemplo brasileiro de ambiente rico em dados, o contraponto do desenho univariado deste trabalho |
-| Araujo e Gaglianone (2023), *Latin American Journal of Central Banking*, v. 4, n. 2, 100087 | Brasil (série de inflação: NV) | 501 séries | Vários horizontes (quais: NV) | 50 métodos (lista: NV) | NV | Nenhum modelo foi universalmente melhor | Evidência brasileira de que o desempenho depende do caso; contraponto de 501 séries contra só a história do IPCA |
-| Medeiros et al. (2021), *Journal of Business & Economic Statistics*, v. 39, n. 1, p. 98–119 | EUA (série: NV) | Mais de 500 | NV | NV | NV | NV | Referência de **método**, não evidência sobre o IPCA |
-| Stock e Watson (2007), *Journal of Money, Credit and Banking* (volume e páginas: NV) | NV | NV | NV | NV | NV | NV | NV (definir após a leitura) |
-| Goulet Coulombe et al. (2022), *Journal of Applied Econometrics* (volume e páginas: NV) | NV | NV | NV | NV | NV | NV | NV (definir após a leitura) |
-| **Este trabalho** (Etapa 3, protocolo P3) | Brasil; IPCA mensal, IBGE/SIDRA Tabela 1737, 2005-01 a 2025-12 | Só a história do IPCA: 26 atributos (`lag_1`…`lag_12`, médias móveis de 3, 6 e 12 meses e 11 dummies do mês-alvo) | 1, 2, 3, 6 e 12 meses | Ingênuo, média de 12 meses, sazonal, AR-sazonal, SARIMA (MV exata), Ridge e Random Forest | Pseudo-fora-da-amostra, alvos de 2014-01 a 2025-12 (N = 144), janelas expansiva e deslizante de 96 meses; DM-HLN com Holm (DEC-013 a DEC-016) | Pela DEC-016, nenhum dos 20 pares Ridge/RF × AR-sazonal mostrou evidência de diferença (`e3_t02_dm.csv`, WP-08) | Contraponto univariado |
-<!-- /TAB2_LIT -->
+| Estudo | Série e período | Preditores | Horizontes | Modelos | Desenho de avaliação | Resultado relatado |
+|---|---|---|---|---|---|---|
+| Garcia, Medeiros e Vasconcelos (2017) | IPCA mensal, jan/2003–dez/2015 | 93 candidatos (59 macroeconômicos + 34 de previsões de especialistas) | h = 1 a 12, previsão direta; h = 1 feita cinco dias antes da divulgação | AR e passeio aleatório; fatores; LASSO, adaLASSO; Random Forest; CSR; Focus | Tempo real; janela móvel de 9 anos; 48 previsões (jan/2012–dez/2015); RMSE, MAE, MCS, Giacomini-White | h = 1 e 2: modelos tipo LASSO com menores erros (em h = 1, sem diferença estatística do Focus); h = 3 a 12: CSR com menores erros |
+| Araujo e Gaglianone (2022; 2023) | IPCA mensal e em 12 meses, jan/2004–ago/2021 | 501 séries (167 variáveis × 3 defasagens) | h = 1 a 18 | 50 métodos, incluindo ARMA, VAR, curva de Phillips, ridge, lasso, elastic net, RF, XGBoost, redes, Focus e combinações | Janela expansiva; 92 previsões fora da amostra; EQM, Diebold-Mariano contra ARMA | Nenhum método é o melhor em todos os casos; ML supera os modelos econométricos tradicionais em muitos casos |
+| Presente estudo | IPCA mensal (SIDRA 1737), 2005–2025; alvos 2014–2025 (N = 144) | Só a história do IPCA (26 atributos) | h ∈ {1, 2, 3, 6, 12} | Ingênuo, média 12, sazonal, AR-sazonal, SARIMA, Ridge, RF | Pseudo-fora-da-amostra; janelas expansiva e deslizante (96); DM-HLN com Holm | Sem evidência de diferença entre ML e AR-sazonal pelo critério da DEC-016 nos 20 pares Ridge/RF × AR-sazonal (razões de RMSE de 1,009 a 1,087; p de Holm de 0,289 a 1,000) |
 
-Fonte: Elaboração própria a partir da Seção 9.4 do plano (`article/literatura_comparada.md`). As
-células NV dependem de conferência na fonte original (WP-12) e não podem permanecer na versão de
-entrega.
+Fonte: Elaboração própria a partir de Garcia, Medeiros e Vasconcelos (2017) e Araujo e
+Gaglianone (2022).
 
 ## 3 Dados
 
-A série é a variação mensal do IPCA (IBGE/SIDRA, Tabela 1737, variável 63), em pontos
-percentuais, de 2005-01 a 2025-12 (252 meses), lida de uma extração congelada em 17/10/2026
+A série é a variação mensal do IPCA (IBGE/SIDRA, Tabela 1737, variável 63), em % ao mês,
+de 2005-01 a 2025-12 (252 meses), lida de uma extração congelada em 17/10/2026
 cuja integridade é conferida por SHA-256 em cada execução. A Figura 1 mostra a série, a
 média móvel e o desvio-padrão móvel de 12 meses; a Figura 2, o padrão sazonal e as funções
 de autocorrelação. As estatísticas descritivas (Tabela 1) são as da Semana 10 (`t01`).
@@ -157,8 +156,12 @@ Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737).
 
 ## 4 Métodos: protocolo P3
 
-O protocolo foi registrado antes da execução (DEC-013 a DEC-016, com DEC-018 e DEC-019) em
-`docs/diario_decisoes.md`.
+O desenho do protocolo (DEC-013 a DEC-016) foi registrado em 25/11/2026, antes da execução,
+em `docs/diario_decisoes.md`. Duas decisões complementares vieram depois, das revisões
+independentes do código, também antes de ver os resultados: a DEC-018, registrada em
+25/11/2026 na revisão do WP-02 (normalização do DM, pares degenerados e ajuste de Holm com
+p-valores ausentes), e a DEC-019, registrada em 26/11/2026 na revisão do WP-04 (alcance da
+janela deslizante nas revisões periódicas e calendário fixo do SARIMA).
 
 **Origens, alvos e horizontes (DEC-013).** Uma previsão feita na origem m(t) usa apenas o
 IPCA publicado até m(t) e mira o mês m(t) + h, com h ∈ {1, 2, 3, 6, 12}. Para todos os
@@ -172,7 +175,7 @@ deslizante, usa só os últimos 96 meses (W = 96); no ML, isso significa m(s) �
 para que a defasagem de 12 meses de cada linha caia dentro da janela, o que dá 85 − h linhas
 de treino.
 
-**Modelos (Seção 6.4 do plano).** Ingênuo (último valor publicado), Média de 12 meses,
+**Modelos.** Ingênuo (último valor publicado), Média de 12 meses,
 Sazonal (mesmo mês do ano anterior), AR-sazonal (AR(p) com intercepto e, se o AIC preferir,
 dummies mensais, p ∈ {1, …, 6}, escolhido em cada origem e previsto de forma iterada; é o
 modelo da Semana 10 e a referência primária), SARIMA (máxima verossimilhança exata, grade de
@@ -188,7 +191,9 @@ linhas com 2005-12 ≤ m(s) ≤ m(t) − h, de modo que nenhum rótulo é poster
 escolha de α da Ridge (13 valores entre 10⁻³ e 10³, em toda origem) e da grade do Random
 Forest (`min_samples_leaf` ∈ {3, 5, 10} e `max_features` ∈ {"sqrt", 0,5}, com 200 árvores,
 na primeira origem e a cada 12) usa `TimeSeriesSplit(3, test_size = 12, gap = h − 1)`, com
-primeiro sub-treino de pelo menos 24 linhas. O Random Forest final tem 500 árvores e
+primeiro sub-treino de pelo menos 24 linhas. Na origem do primeiro alvo comum (2014-01), esse
+primeiro sub-treino tem 27 linhas (janela expansiva) e 26 linhas (deslizante) em h = 12, para
+26 atributos (Tabela 10, Seção 5.6). O Random Forest final tem 500 árvores e
 `random_state = 42`. Na janela deslizante, cada revisão periódica usa só os 96 meses da sua
 própria data (DEC-019). As regras anti-vazamento são verificadas por `assert`s no código.
 
@@ -202,19 +207,19 @@ feito por família e por (janela, h): família primária = {Ridge × AR-sazonal,
 AR-sazonal} (2 pares); família secundária = cada um dos outros seis modelos × Ingênuo,
 mais Ridge, Random Forest e AR-sazonal × SARIMA (9 pares). Sensibilidades: Bartlett com
 h − 1 defasagens, Newey-West com 4 defasagens e perda absoluta. Pares com diferença de perda
-identicamente nula ficam sem p-valor (DEC-018).
+identicamente nula ficam sem p-valor (DEC-018). O Holm primário controla o erro por célula (janela, h), com m = 2; um Holm global com m = 20 seria mais conservador e não muda o veredito. Os 20 pares usam os mesmos 144 alvos e não são evidências independentes.
 
 **Critério de decisão (DEC-016, fixado antes dos resultados).** Diz-se que um modelo de ML
 supera o AR-sazonal no horizonte h **somente se** (1) a razão de RMSE for menor que 1 **e**
 (2) o p-valor do DM principal ajustado por Holm na família primária for menor que 0,05. Caso
 contrário, a redação é "sem evidência de diferença". Se MAE e RMSE apontarem em direções
-diferentes, relatam-se as duas métricas sem eleger vencedor. A mesma regra vale para "o
+diferentes, relatam-se as duas métricas sem apontar superioridade. A mesma regra vale para "o
 AR-sazonal supera o ML".
 
 **Reprodutibilidade.** As previsões (`results/predictions/e3_previsoes.csv`, 10.080 linhas)
 e as tabelas são geradas por scripts versionados e conferidas por `verificar_resultados.py`,
-que recalcula métricas e testes DM sem usar o pacote do projeto. A execução foi testada em
-Python 3.15.0; em Python 3.11 e 3.13, **NÃO VERIFICADO**.
+que recalcula métricas e testes DM sem usar o pacote do projeto. Código testado em Python
+3.15.0.
 
 ## 5 Resultados
 
@@ -259,8 +264,9 @@ horizontes pelo RMSE.
 Fonte: `results/tables/e3_t01_metricas.csv`.
 
 A Figura 3 resume as razões de RMSE por horizonte nas duas janelas, e a Figura 4 compara o
-observado com as previsões do AR-sazonal e da Ridge em h = 1 e h = 6. A Ridge aparece porque,
-pela regra do WP-10, a figura mostra o vencedor pela DEC-016 e, sem vencedor, a Ridge.
+observado com as previsões do AR-sazonal e da Ridge em h = 1 e h = 6. A Ridge aparece porque a
+regra de escolha da figura mostra o modelo de ML que supere o AR-sazonal pela DEC-016 e, se
+nenhum o supera, a Ridge.
 
 **Figura 3 — Razão RMSE/AR-sazonal por horizonte e janela (alvos 2014–2025).**
 
@@ -289,8 +295,7 @@ perda absoluta, um único par ficou abaixo de 0,05: Random Forest × AR-sazonal,
 deslizante, h = 12, com p ≈ 2,38e-8. Nesse par, o Random Forest teve MAE e RMSE maiores
 (razões de 1,058 e 1,038). O p-valor tão pequeno decorre da variância sem ponderação com 11
 defasagens, que ficou em cerca de 7,5% da variância amostral do diferencial de perda (com
-pesos de Bartlett, 124%), conforme registrado na conferência do WP-08
-(`docs/registro_uso_ia.md`). Pela DEC-016, só o teste principal decide; o caso é relatado
+pesos de Bartlett, 124%), conforme registrado em `docs/registro_uso_ia.md`. Pela DEC-016, só o teste principal decide; o caso é relatado
 como sensibilidade, sem alterar o critério.
 
 **Tabela 4 — DM principal, Holm (família primária) e sensibilidades; recorte completo.**
@@ -524,6 +529,60 @@ dados a partir de 2005-12 (o primeiro mês-base do treino do ML), o AR-sazonal t
 Forest, comparados a ele, tiveram razões de RMSE de 1,009 e 1,012, com p de Holm de 1,000.
 A diferença de amostra não altera a análise principal.
 
+**Distribuição dos erros (Tabela 9, `e3_t10`).** Na janela expansiva, em h = 1, o Random
+Forest teve a menor mediana do erro absoluto (0,176 p.p., contra 0,216 do AR-sazonal e 0,210
+da Ridge), mas o maior erro absoluto máximo (1,548 p.p., contra 1,309 e 1,381) e a maior
+participação dos 5 maiores erros quadráticos no EQM (0,341, contra 0,320 e 0,318). Esse padrão
+descreve a divergência entre MAE e RMSE do Random Forest em h = 1. Nos 70 grupos (janela, h,
+modelo), os 5 maiores erros quadráticos, isto é, 5 dos 144 alvos, responderam por 0,194 a
+0,355 da soma dos erros quadráticos.
+
+**Tabela 9 — Distribuição do erro absoluto (p.p.) e peso dos 5 maiores erros, janela expansiva (N = 144).**
+
+| Modelo | h | Mediana do erro abs. | Quantil 90% do erro abs. | Máximo do erro abs. | 5 maiores e² / soma de e² |
+|---|---|---|---|---|---|
+| AR-sazonal | 1 | 0,216 | 0,505 | 1,309 | 0,320 |
+| AR-sazonal | 2 | 0,230 | 0,593 | 1,198 | 0,270 |
+| AR-sazonal | 3 | 0,237 | 0,634 | 1,272 | 0,264 |
+| AR-sazonal | 6 | 0,242 | 0,637 | 1,041 | 0,223 |
+| AR-sazonal | 12 | 0,257 | 0,637 | 1,100 | 0,225 |
+| Ridge | 1 | 0,210 | 0,535 | 1,381 | 0,318 |
+| Ridge | 2 | 0,225 | 0,562 | 1,447 | 0,322 |
+| Ridge | 3 | 0,215 | 0,579 | 1,535 | 0,311 |
+| Ridge | 6 | 0,212 | 0,667 | 1,250 | 0,258 |
+| Ridge | 12 | 0,272 | 0,655 | 1,132 | 0,207 |
+| Random Forest | 1 | 0,176 | 0,538 | 1,548 | 0,341 |
+| Random Forest | 2 | 0,221 | 0,621 | 1,411 | 0,317 |
+| Random Forest | 3 | 0,221 | 0,650 | 1,458 | 0,280 |
+| Random Forest | 6 | 0,232 | 0,678 | 1,292 | 0,266 |
+| Random Forest | 12 | 0,241 | 0,678 | 1,172 | 0,216 |
+
+Fonte: `results/tables/e3_t10_distribuicao_erros.csv`. Convenções: quantis pela interpolação
+linear padrão do NumPy; a última coluna é uma fração de 0 a 1 (soma dos 5 maiores erros
+quadráticos dividida pela soma de todos, igual à razão entre as médias, pois o N é o mesmo).
+
+**Tamanho do treino e das dobras internas (Tabela 10, `e3_t08`).** No exemplo da origem
+2013-07 com h = 6 (alvo 2014-01), o treino do ML vai de m(s) = 2005-12 a 2013-01 na janela
+expansiva (86 linhas) e de 2006-07 a 2013-01 na deslizante (79 linhas); o último rótulo usado
+é o de 2013-07, o próprio m(t). Para o mesmo alvo, em h = 12, o primeiro sub-treino da
+validação interna tem 27 (expansiva) e 26 (deslizante) linhas para 26 atributos, cerca de
+uma linha por atributo; em h = 1, tem 60 e 48.
+
+**Tabela 10 — Treino do ML e primeiro sub-treino da validação interna, alvo 2014-01.**
+
+| Janela | h | Origem m(t) | Primeiro m(s) | Último m(s) | Último rótulo | n de treino | Primeiro sub-treino | Sub-treino por atributo (26) |
+|---|---|---|---|---|---|---|---|---|
+| expansiva | 6 | 2013-07 | 2005-12 | 2013-01 | 2013-07 | 86 | 45 | 1,73 |
+| expansiva | 1 | 2013-12 | 2005-12 | 2013-11 | 2013-12 | 96 | 60 | 2,31 |
+| expansiva | 12 | 2013-01 | 2005-12 | 2012-01 | 2013-01 | 74 | 27 | 1,04 |
+| deslizante96 | 6 | 2013-07 | 2006-07 | 2013-01 | 2013-07 | 79 | 38 | 1,46 |
+| deslizante96 | 1 | 2013-12 | 2006-12 | 2013-11 | 2013-12 | 84 | 48 | 1,85 |
+| deslizante96 | 12 | 2013-01 | 2006-01 | 2012-01 | 2013-01 | 73 | 26 | 1,00 |
+
+Fonte: `results/tables/e3_t08_exemplo_origem_h6.csv`. Convenção: h = 1 e h = 12 usam a
+origem do mesmo alvo do exemplo (2014-01, o primeiro alvo comum); o primeiro sub-treino é o
+de `TimeSeriesSplit(3, test_size = 12, gap = h − 1)`, igual a n − 36 − (h − 1).
+
 ## 6 Discussão
 
 **Resposta pela DEC-016.** Com apenas a história do IPCA, nenhum modelo de ML superou o
@@ -534,7 +593,7 @@ distinguível de zero com 144 alvos.
 
 **Conjunto de informação.** O resultado é coerente com a leitura de que os ganhos do ML
 relatados para o Brasil vêm acompanhados de muito mais informação (501 séries em Araujo e
-Gaglianone, 2023; ambiente rico em dados em Garcia, Medeiros e Vasconcelos, 2017). Este
+Gaglianone, 2022; 93 preditores candidatos em Garcia, Medeiros e Vasconcelos, 2017). Este
 trabalho não testa o caso multivariado, de modo que não permite atribuir esses ganhos à
 informação adicional; mostra apenas que, sem ela, a flexibilidade do ML não produziu ganho
 detectável sobre um autorregressivo sazonal.
@@ -546,7 +605,8 @@ significativos de todos os modelos se concentram em h = 1 a 6.
 
 **MAE × RMSE e episódios extremos.** O Random Forest teve o menor MAE em h = 1 nas duas
 janelas, mas RMSE maior que o do AR-sazonal. Como o RMSE pesa mais os erros grandes, isso
-indica erros maiores em poucos meses. O diagnóstico de extrapolação aponta na mesma direção:
+indica erros maiores em poucos meses, o que a Tabela 9 mostra diretamente (maior erro máximo e
+maior peso dos 5 maiores erros em h = 1). O diagnóstico de extrapolação aponta na mesma direção:
 nos meses em que o observado saiu do intervalo de treino (deflação de 2017 e de 2020, picos
 de 2015, 2020-12 e 2022-03 e a deflação de 2022-07), a desvantagem relativa do Random Forest
 foi maior. Com 8 a 13 meses por (janela, h), a evidência é descritiva.
@@ -554,23 +614,83 @@ foi maior. Com 8 a 13 meses por (janela, h), a evidência é descritiva.
 **Janela.** A janela deslizante de 96 meses aumentou o RMSE de todos os modelos estimados e
 não mudou a conclusão.
 
+**Sazonalidade (Tabela 11, `e3_t09`).** As 11 dummies mensais explicam 36,0% da variância da
+série em 2005–2012 e 18,0% em 2013–2025 (16,8% em 2014–2025), contra um R² esperado sem
+sazonalidade de 11,6%, 7,1% e 7,7%; o teste F com variância HAC(12) rejeita a ausência de
+sazonalidade nos três recortes (p < 0,001). A queda do R² acompanha o aumento da variância
+dentro do mês, de 0,036 para 0,129 %², enquanto a variância entre meses corrigida ficou entre
+0,014 e 0,017 %². Descritivamente, a variância entre meses corrigida mudou pouco, e a
+variância dentro do mês cresceu; a tabela não identifica a causa dessa mudança.
+
+**Tabela 11 — Sazonalidade determinística da variação mensal do IPCA por recorte.**
+
+| Medida | 2005-2012 | 2013-2025 | 2014-2025 |
+|---|---|---|---|
+| n (meses) | 96 | 156 | 144 |
+| R² | 0,3598 | 0,1799 | 0,1679 |
+| R² ajustado | 0,2759 | 0,1173 | 0,0986 |
+| R² esperado sem sazonalidade | 0,1158 | 0,0710 | 0,0769 |
+| F (HAC 12) | 8,64 | 7,11 | 5,88 |
+| p | < 0,001 | < 0,001 | < 0,001 |
+| Variância total (%²) | 0,0490 | 0,1449 | 0,1521 |
+| Variância dentro do mês (%²) | 0,0359 | 0,1287 | 0,1380 |
+| Variância entre meses, bruta (%²) | 0,0176 | 0,0261 | 0,0255 |
+| Variância entre meses, corrigida (%²) | 0,0135 | 0,0170 | 0,0150 |
+| Amplitude das médias mensais (%) | 0,424 | 0,568 | 0,585 |
+| Amplitude das medianas mensais (%) | 0,455 | 0,610 | 0,630 |
+
+Fonte: `results/tables/e3_t09_sazonalidade.csv`. MQO com constante e 11 dummies de mês
+(janeiro como referência). Convenções: R² esperado sem sazonalidade = 11/(n − 1); variância
+total = SQ_total/n; variância dentro do mês = SQ_dentro/(n − 12); variância entre meses bruta =
+SQ_entre/n e corrigida = SQ_entre/n − 11 × (variância dentro do mês)/n.
+
+**Viés pseudo-fora-da-amostra.** Dois mecanismos costumam separar uma avaliação
+pseudo-fora-da-amostra de uma avaliação em tempo real. O primeiro, a revisão dos dados, não
+atinge o IPCA: a política de revisão do IBGE classifica o IPCA como "Não revisar" (IBGE, 2015,
+Quadro 2, p. 9), de modo que a série usada aqui coincide com a que estava publicada em cada
+origem. O segundo permanece por desenho: o protocolo foi definido em 2026, depois de toda a
+série 2005–2025 ter sido divulgada, e o autor já conhecia esse período, porque o projeto
+anterior e a Etapa 2 (Semana 10) avaliaram modelos em 2013–2025. Esse conhecimento prévio pode
+tornar otimista a avaliação de escolhas inspiradas no período, e a direção do efeito sobre a
+comparação entre ML e AR-sazonal é indeterminada. O que limita o viés é que o desenho
+(DEC-013 a DEC-016) e o critério de decisão foram fixados em 25/11/2026, antes de qualquer
+resultado do protocolo P3.
+
 **Limitações.**
 
-- **Avaliação pseudo-fora-da-amostra:** usa a série atual, sem as versões publicadas em cada
-  data (vintages).
+- **Avaliação pseudo-fora-da-amostra:** o IPCA não é revisado (IBGE, 2015), mas o desenho foi
+  feito depois de a série ser divulgada (ver acima).
 - **Amostra curta:** 144 alvos por horizonte, com o triênio 2020–2022 concentrando os maiores
-  erros.
+  erros; em h = 12, o primeiro sub-treino da validação interna tem cerca de uma linha por
+  atributo (Tabela 10).
 - **Comparações múltiplas:** controladas por Holm dentro de cada família e (janela, h), não
-  entre horizontes nem entre janelas.
+  entre horizontes nem entre janelas (Seção 4).
 - **Sensibilidade dependente do estimador:** o p-valor da perda absoluta em Random Forest ×
   AR-sazonal (janela deslizante, h = 12) depende do estimador de variância (Seção 5.2).
 - **Uma única semente** (42) no Random Forest.
-- **Ambiente:** execução testada em Python 3.15.0; em 3.11 e 3.13, NÃO VERIFICADO.
-- **Literatura:** parte das referências e o conteúdo da Tabela 2 seguem NÃO VERIFICADOS (WP-12).
+- **Ambiente:** código testado em Python 3.15.0.
 
-**Trabalho futuro.** Expectativas Focus, variáveis macroeconômicas disponíveis na data da
-previsão e inflação por faixa de renda (extensões da DEC-017), que permitiriam testar
-diretamente o papel do conjunto de informação.
+**Extensão em andamento (DEC-026).** Para testar diretamente o papel do conjunto de
+informação, a extensão compara três conjuntos: G0 (só IPCA), G1 (+ Focus mensal do mês-alvo) e
+G2 (+ Focus + Selic, câmbio, IBC-Br e EPU em transformação estacionária). Só entra informação
+disponível até o dia 15 do mês seguinte a m(t). Os modelos são o ARX-sazonal (MQO), com a mesma
+informação de G1 e G2, Ridge, LASSO e RF; a inferência usa Holm próprio da família "extensão",
+e o veredito segue a DEC-016. O ARX-sazonal separa o ganho de informação do ganho de
+flexibilidade do modelo. Nenhum dado da extensão foi baixado até esta versão.
+
+**Quadro 1 — Desenho da extensão em andamento (Focus e variáveis exógenas).**
+
+| Série | Conjuntos | Transformação | Disponibilidade na origem m(t) | Revisão |
+|---|---|---|---|---|
+| IPCA | G0, G1 e G2 | Variação mensal (%) | Até o dia 15 do mês seguinte a m(t) | não revisado (IBGE, 2015) |
+| Focus mensal do mês-alvo | G1 e G2 (preditor e referência) | Expectativa mensal do mês-alvo | Até o dia 15 do mês seguinte a m(t) | fonte e defasagem documentadas antes de rodar (Fase EXT) |
+| Selic | G2 | Variação ou diferença (nunca o nível bruto) | Até o dia 15 do mês seguinte a m(t) | fonte e defasagem documentadas antes de rodar (Fase EXT) |
+| Câmbio | G2 | Variação ou diferença (nunca o nível bruto) | Até o dia 15 do mês seguinte a m(t) | fonte e defasagem documentadas antes de rodar (Fase EXT) |
+| IBC-Br | G2 | Variação ou diferença (nunca o nível bruto) | Até o dia 15 do mês seguinte a m(t) | revisado, sem vintages (limitação declarada, DEC-026) |
+| EPU | G2 | Variação ou diferença (nunca o nível bruto) | Até o dia 15 do mês seguinte a m(t) | fonte e defasagem documentadas antes de rodar (Fase EXT) |
+
+Fonte: Elaboração própria (DEC-026). Modelos: ARX-sazonal (MQO), Ridge, LASSO e RF em G1 e G2.
+Inferência: Holm próprio da família "extensão"; veredito pela DEC-016.
 
 ## 7 Considerações finais
 
@@ -588,44 +708,42 @@ basta para ganhar de um autorregressivo sazonal bem especificado.
 
 O registro contínuo, com data, ferramenta, pacote de trabalho, finalidade, o que foi aceito, o que
 foi rejeitado ou corrigido e a verificação feita, está em `docs/registro_uso_ia.md`. Pelo
-registro do repositório e pela Seção 4 do plano, foram usadas:
+registro do repositório, foram usadas:
 
 - **Claude Code (Claude Opus 5.5):** implementação do núcleo econométrico e de ML, executor, métricas e
   inferência, diagnósticos, figuras, painel, notebook da Etapa 3 e estruturação deste texto;
 - **Codex:** revisões independentes do código e recálculo cruzado de métricas e testes;
-- **Antigravity:** estrutura inicial do repositório e do ambiente (WP-01, registrado como
+- **Antigravity:** estrutura inicial do repositório e do ambiente (registrado como
   "Antigravity / Codex");
-- **ChatGPT e Gemini:** revisões críticas do plano de conclusão (Seção 4 do plano). O uso nas
+- **ChatGPT e Gemini:** revisões críticas do plano de conclusão. O uso nas
   etapas anteriores deve ser conferido pelo autor e declarado conforme o uso real.
 
 O uso foi crítico: as implementações foram conferidas por testes automáticos, por um verificador
 que recalcula métricas e testes sem o pacote do projeto e por revisões cruzadas; as críticas
-externas aceitas e rejeitadas estão justificadas na Seção 4 do plano. As escolhas metodológicas,
+externas aceitas e rejeitadas estão justificadas em `docs/plano_conclusao_imecd.md`. As escolhas metodológicas,
 pré-registradas em `docs/diario_decisoes.md`, e as conclusões são de responsabilidade do autor.
 
 ## Disponibilidade de código e dados
 
 Código, dados congelados (com SHA-256), previsões, tabelas, figuras, notebook e painel estão no
-repositório do projeto. Link do repositório público: **NÃO VERIFICADO** (a definir antes da
-entrega). Reprodução: `python verificar_resultados.py`; `python scripts\rodar_etapa3.py`;
+repositório público do projeto: https://github.com/LucasMazzetti/imecd. Reprodução: `python verificar_resultados.py`; `python scripts\rodar_etapa3.py`;
 `python scripts\gerar_tabelas_figuras.py`.
 
 ## Referências
 
-Entradas completas em ABNT (NBR 6023), com título, volume, páginas e DOI, devem ser copiadas
-da lista já conferida da Semana 10 ou conferidas na fonte (WP-12). Abaixo, só o que consta na
-Seção 9.4 do plano.
-
-- ARAUJO; GAGLIANONE (2023). *Latin American Journal of Central Banking*, v. 4, n. 2, 100087.
-- BOX et al. (2015). Dados completos: copiar da Semana 10.
-- BREIMAN (2001). Dados completos: copiar da Semana 10.
-- DIEBOLD; MARIANO (1995). Dados completos: copiar da Semana 10.
-- GARCIA; MEDEIROS; VASCONCELOS (2017). *International Journal of Forecasting*, v. 33, n. 3, p. 679–693.
-- HARVEY; LEYBOURNE; NEWBOLD (1997). Dados completos: copiar da Semana 10.
-- HOERL; KENNARD (1970). Dados completos: copiar da Semana 10.
-- HOLM (1979). Dados completos: copiar da Semana 10.
-- MEDEIROS et al. (2021). *Journal of Business & Economic Statistics*, v. 39, n. 1, p. 98–119.
-- NEWEY; WEST (1987). Dados completos: copiar da Semana 10.
-- GOULET COULOMBE et al. (2022). *Journal of Applied Econometrics*. Conteúdo citado: NÃO VERIFICADO.
-- STOCK; WATSON (2007). *Journal of Money, Credit and Banking*. Conteúdo citado: NÃO VERIFICADO.
-- MARCELLINO; STOCK; WATSON (2006). *Journal of Econometrics*. NÃO VERIFICADO.
+- ARAUJO, G. S.; GAGLIANONE, W. P. Machine learning methods for inflation forecasting in Brazil: new contenders versus classical models. Brasília: Banco Central do Brasil, 2022. (Working Paper Series, n. 561). Disponível em: https://www.bcb.gov.br/pec/wps/ingl/wps561.pdf.
+- ARAUJO, G. S.; GAGLIANONE, W. P. Machine learning methods for inflation forecasting in Brazil: new contenders versus classical models. Latin American Journal of Central Banking, v. 4, n. 2, 100087, 2023. DOI: 10.1016/j.latcb.2023.100087.
+- BOX, G. E. P.; JENKINS, G. M.; REINSEL, G. C.; LJUNG, G. M. Time series analysis: forecasting and control. 5. ed. Hoboken: Wiley, 2015.
+- BREIMAN, L. Random forests. Machine Learning, v. 45, n. 1, p. 5-32, 2001.
+- DIEBOLD, F. X.; MARIANO, R. S. Comparing predictive accuracy. Journal of Business & Economic Statistics, v. 13, n. 3, p. 253-263, 1995.
+- GARCIA, M. G. P.; MEDEIROS, M. C.; VASCONCELOS, G. F. R. Real-time inflation forecasting with high-dimensional models: the case of Brazil. International Journal of Forecasting, v. 33, n. 3, p. 679-693, 2017. DOI: 10.1016/j.ijforecast.2017.02.002.
+- GOULET COULOMBE, P.; LEROUX, M.; STEVANOVIC, D.; SURPRENANT, S. How is machine learning useful for macroeconomic forecasting? Journal of Applied Econometrics, v. 37, n. 5, p. 920-964, 2022. DOI: 10.1002/jae.2910.
+- HARVEY, D.; LEYBOURNE, S.; NEWBOLD, P. Testing the equality of prediction mean squared errors. International Journal of Forecasting, v. 13, n. 2, p. 281-291, 1997.
+- HOERL, A. E.; KENNARD, R. W. Ridge regression: biased estimation for nonorthogonal problems. Technometrics, v. 12, n. 1, p. 55-67, 1970.
+- HOLM, S. A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, v. 6, n. 2, p. 65-70, 1979.
+- IBGE. Política de revisão de dados divulgados das operações estatísticas do IBGE. Rio de Janeiro: IBGE, 2015. Disponível em: https://biblioteca.ibge.gov.br/visualizacao/livros/liv98008.pdf.
+- IBGE. Tabela 1737: IPCA — série histórica com número-índice e variação mensal. Rio de Janeiro: IBGE, SIDRA. Disponível em: https://sidra.ibge.gov.br/tabela/1737. Acesso em: 17 out. 2026.
+- MARCELLINO, M.; STOCK, J. H.; WATSON, M. W. A comparison of direct and iterated multistep AR methods for forecasting macroeconomic time series. Journal of Econometrics, v. 135, n. 1-2, p. 499-526, 2006. DOI: 10.1016/j.jeconom.2005.07.020.
+- MEDEIROS, M. C.; VASCONCELOS, G. F. R.; VEIGA, Á.; ZILBERMAN, E. Forecasting inflation in a data-rich environment: the benefits of machine learning methods. Journal of Business & Economic Statistics, v. 39, n. 1, p. 98-119, 2021. DOI: 10.1080/07350015.2019.1637745.
+- NEWEY, W. K.; WEST, K. D. A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. Econometrica, v. 55, n. 3, p. 703-708, 1987.
+- STOCK, J. H.; WATSON, M. W. Why has U.S. inflation become harder to forecast? Journal of Money, Credit and Banking, v. 39, supl. 1, p. 3-33, 2007. DOI: 10.1111/j.1538-4616.2007.00014.x.
