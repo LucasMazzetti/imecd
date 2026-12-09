@@ -176,7 +176,8 @@ def test_calendarios_continuam_a_contagem_do_p3(pp) -> None:
     from imecd.econometria import sequencia_origens
     assert {h: f"{pp.origem_busca_rf(h):%Y-%m}" for h in pp.HORIZONTES_P3} == {
         1: "2025-12", 2: "2025-11", 3: "2026-10", 6: "2026-07", 12: "2026-01"}
-    # nas últimas origens do P3 a mesma regra dá as buscas de 2024 (conferidas contra os parâmetros gravados)
+    # nas origens do último alvo comum do P3, confere só o calendário das buscas de 2024 (a regra aponta estas
+    # origens); as buscas não são reexecutadas aqui nem comparadas com os parâmetros gravados
     ultimas = {1: "2025-11", 2: "2025-10", 3: "2025-09", 6: "2025-06", 12: "2024-12"}
     assert {h: f"{pp.origem_busca_rf(h, pd.Timestamp(m + '-01')):%Y-%m}" for h, m in ultimas.items()} == {
         1: "2024-12", 2: "2024-11", 3: "2024-10", 6: "2024-07", 12: "2024-01"}
@@ -184,8 +185,8 @@ def test_calendarios_continuam_a_contagem_do_p3(pp) -> None:
     assert len(seq) == 155 and f"{seq[-1]:%Y-%m}" == "2025-11"  # 2025-12 = índice 155; 2026-01 = 156 ≡ 0 (mod 12)
 
 
-def test_mesmas_funcoes_reproduzem_a_ultima_origem_do_p3(pp, p3) -> None:
-    """As funções do Pedido 6 reproduzem exatamente as 70 previsões da última origem do P3 (mesmos parâmetros e n)."""
+def test_mesmas_funcoes_reproduzem_o_ultimo_alvo_comum_do_p3(pp, p3) -> None:
+    """As funções do Pedido 6 reproduzem as 70 previsões do último alvo comum do P3 (2025-12, em 5 origens distintas), com os mesmos parâmetros e n."""
     from imecd import dados
     y = dados.carregar_ipca(RAIZ)
     for (janela, h, modelo), g in p3.groupby(["janela", "h", "modelo"]):

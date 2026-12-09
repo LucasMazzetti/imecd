@@ -31,6 +31,10 @@ Origens das buscas:
 - RF: 2025-12 em h=1, 2025-11 em h=2, 2026-10 em h=3, 2026-07 em h=6 e 2026-01 em h=12,
   cada busca só com o treino da sua origem.
 
+O JSON bruto em ``data/raw_extensao/`` começa em 1979-12 (registro sem valor, "...") e vai
+até 2026-10; o campo ``primeiro_mes = 2005-01`` dos metadados é o início do recorte usado
+pelos modelos, não o início do arquivo.
+
 ``data/raw_extensao/`` contém apenas a variável 63 (a prospectiva não usa a 2266);
 ``data/raw/`` fica intocado. O ``.gitattributes`` protege ``data/raw_extensao/**`` com
 ``-text``, para preservar o SHA-256 registrado em ``data/raw_extensao/SHA256SUMS.txt``.
