@@ -7,7 +7,7 @@
 
 - **Artigo (PDF, padrão ABNT):** [`article/entrega_etapa3/artigo_etapa3.pdf`](article/entrega_etapa3/artigo_etapa3.pdf); versão editável em [`artigo_etapa3.docx`](article/entrega_etapa3/artigo_etapa3.docx).
 - **Fonte única do texto:** [`article/entrega_etapa3/artigo_etapa3.md`](article/entrega_etapa3/artigo_etapa3.md); o DOCX e o PDF são gerados dela por `python scripts\gerar_entrega_etapa3.py`.
-- **Notebooks:** [`notebooks/02_etapa3_robustez.ipynb`](notebooks/02_etapa3_robustez.ipynb) (leitura dos resultados da Etapa 3) e [`notebooks/01_semana10_EDA_modelagem.ipynb`](notebooks/01_semana10_EDA_modelagem.ipynb) (Etapa 2, congelado).
+- **Notebooks:** [`notebooks/03_reproducao_do_autor.ipynb`](notebooks/03_reproducao_do_autor.ipynb) (reprodução manual do autor: RMSE recalculado à mão), [`notebooks/02_etapa3_robustez.ipynb`](notebooks/02_etapa3_robustez.ipynb) (leitura dos resultados da Etapa 3) e [`notebooks/01_semana10_EDA_modelagem.ipynb`](notebooks/01_semana10_EDA_modelagem.ipynb) (Etapa 2, congelado).
 - **Dados:** [`data/raw/`](data/raw/), extração congelada da Tabela 1737 do SIDRA (17/10/2026), com SHA-256 em [`data/raw/SHA256SUMS.txt`](data/raw/SHA256SUMS.txt).
 - **Resultados:** pasta [`results/`](results/), com previsões em [`results/predictions/`](results/predictions/), tabelas em [`results/tables/`](results/tables/) e figuras em [`results/figures/`](results/figures/).
 - **Decisões pré-registradas:** [`docs/diario_decisoes.md`](docs/diario_decisoes.md).
@@ -60,7 +60,7 @@ python scripts\conferir_encerramento.py    # pendências para a release final (W
 - `data/raw/`: extração congelada do SIDRA (SHA-256 em `SHA256SUMS.txt`).
 - `src/imecd/`: dados, atributos, protocolo, benchmarks, econometria, ML, inferência, avaliação e figuras.
 - `results/`: previsões (`predictions/`), tabelas (`tables/`), figuras (`figures/`) e a entrega congelada da Semana 10 (`semana10/`).
-- `notebooks/`: Semana 10 (congelado) e `02_etapa3_robustez.ipynb` (leitura da Etapa 3).
+- `notebooks/`: Semana 10 (congelado), `02_etapa3_robustez.ipynb` (leitura da Etapa 3) e `03_reproducao_do_autor.ipynb` (reprodução manual do autor: RMSE recalculado à mão).
 - `docs/`: painel Observatório de Inflação e Renda (`index.html`; nome definido em `NOME_SITE`, `scripts/exportar_painel.py`), plano, diário de decisões e registro de uso de IA.
 
 Painel: abrir docs\index.html
