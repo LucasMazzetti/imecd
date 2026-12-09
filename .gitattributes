@@ -24,6 +24,7 @@
 
 # Arquivos conferidos por hash: bytes exatos, sem nenhuma conversão.
 data/raw/**                                 -text
+data/raw_extensao/**                        -text
 results/**                                  -text
 notebooks/01_semana10_EDA_modelagem.ipynb   -text
 
