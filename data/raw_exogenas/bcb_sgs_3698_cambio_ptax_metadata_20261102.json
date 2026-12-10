@@ -1,0 +1,14 @@
+{
+  "fonte_oficial": "Banco Central do Brasil - Sistema Gerenciador de Séries Temporais (SGS)",
+  "codigo_sgs": 3698,
+  "nome_serie": "cambio_ptax",
+  "periodicidade": "mensal",
+  "urls_consultadas": [
+    "https://api.bcb.gov.br/dados/serie/bcdata.sgs.3698/dados?formato=json"
+  ],
+  "total_registros": 884,
+  "data_hora_extracao_utc": "2026-11-02T03:25:01.638641+00:00",
+  "arquivo_bruto": "bcb_sgs_3698_cambio_ptax_raw_20261102.json",
+  "sha256_bruto": "0dcc8288ed4ea9cd63544f3efd2f1be15585efeb13785301a762b766a9672881",
+  "tamanho_bytes": 51072
+}

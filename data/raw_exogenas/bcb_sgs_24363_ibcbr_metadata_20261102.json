@@ -1,0 +1,14 @@
+{
+  "fonte_oficial": "Banco Central do Brasil - Sistema Gerenciador de Séries Temporais (SGS)",
+  "codigo_sgs": 24363,
+  "nome_serie": "ibcbr",
+  "periodicidade": "mensal",
+  "urls_consultadas": [
+    "https://api.bcb.gov.br/dados/serie/bcdata.sgs.24363/dados?formato=json"
+  ],
+  "total_registros": 284,
+  "data_hora_extracao_utc": "2026-11-02T03:25:02.323052+00:00",
+  "arquivo_bruto": "bcb_sgs_24363_ibcbr_raw_20261102.json",
+  "sha256_bruto": "4ba45593d4f40636b33ca80c1dfca0b5e742928666c030412a4396bf6c317464",
+  "tamanho_bytes": 16839
+}

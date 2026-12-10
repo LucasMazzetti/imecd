@@ -1,0 +1,11 @@
+{
+  "fonte_oficial": "Banco Central do Brasil - API Olinda (ExpectativaMercadoMensais - Boletim Focus)",
+  "indicador": "IPCA",
+  "base_calculo": 0,
+  "url_consulta": "https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata/ExpectativaMercadoMensais?$filter=Indicador%20eq%20'IPCA'%20and%20baseCalculo%20eq%200%20and%20Data%20ge%20'2003-01-01'&$select=Indicador,Data,DataReferencia,Mediana,baseCalculo&$format=json&$top=500000",
+  "total_registros": 110440,
+  "data_hora_extracao_utc": "2026-11-02T03:25:07.762329+00:00",
+  "arquivo_bruto": "bcb_olinda_focus_ipca_mensal_raw_20261102.json",
+  "sha256_bruto": "fd59dfc35fc4dbf368ee570d2bd9de1493711812fb5482798febd85591ba9266",
+  "tamanho_bytes": 11154958
+}

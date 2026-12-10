@@ -1,0 +1,18 @@
+{
+  "fonte_oficial": "Banco Central do Brasil - Sistema Gerenciador de Séries Temporais (SGS)",
+  "codigo_sgs": 432,
+  "nome_serie": "selic_meta",
+  "periodicidade": "diaria",
+  "urls_consultadas": [
+    "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados?formato=json&dataInicial=01/01/2002&dataFinal=31/12/2006",
+    "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados?formato=json&dataInicial=01/01/2007&dataFinal=31/12/2011",
+    "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados?formato=json&dataInicial=01/01/2012&dataFinal=31/12/2016",
+    "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados?formato=json&dataInicial=01/01/2017&dataFinal=31/12/2021",
+    "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados?formato=json&dataInicial=01/01/2022&dataFinal=15/10/2026"
+  ],
+  "total_registros": 9054,
+  "data_hora_extracao_utc": "2026-11-02T03:25:01.478644+00:00",
+  "arquivo_bruto": "bcb_sgs_432_selic_meta_raw_20261102.json",
+  "sha256_bruto": "36fc5184f78f41402dddc7f5968019af2ec79b007208fad85887a474ec6b5d3d",
+  "tamanho_bytes": 504381
+}

@@ -1,0 +1,9 @@
+{
+  "fonte_oficial": "Economic Policy Uncertainty (Baker, Bloom & Davis, 2016)",
+  "url_consulta": "https://www.policyuncertainty.com/media/Brazil_Policy_Uncertainty_Data.csv",
+  "pais": "Brasil",
+  "data_hora_extracao_utc": "2026-11-02T03:25:03.400023+00:00",
+  "arquivo_bruto": "epu_brasil_baker_bloom_davis_raw_20261102.csv",
+  "sha256_bruto": "00c6d37d10d3539ebd67fd186c3827bec577e6687763e1c22689059be607c5e3",
+  "tamanho_bytes": 7842
+}
