@@ -2,8 +2,12 @@
 
 Conferem o SHA-256 dos 10 arquivos copiados do V6, a proteção ``-text`` no
 ``.gitattributes``, os asserts de disponibilidade de cada série (testes negativos), a
-ausência de colunas em nível bruto, 0 origens sem Focus com ``Data <= dia 14`` em
-h = 1, 2, 3, 6 e 12, e 0 NaN nas 252 origens de ``data/processed/ext_exogenas_alinhadas.csv``.
+ausência de colunas em nível bruto, 0 meses m(t) sem Focus com ``Data <= dia 14`` em
+h = 1, 2, 3, 6 e 12, e 0 NaN nos 252 meses de ``data/processed/ext_exogenas_alinhadas.csv``.
+
+Os 252 meses (2005-01 a 2025-12) são a grade mensal completa do recorte P3 usada na
+preparação das exógenas (treino e avaliação); não são origens de previsão. O P3 tem 155
+origens distintas de previsão (2013-01 a 2025-11, DEC-019), todas dentro dessa grade.
 """
 
 from __future__ import annotations
@@ -11,6 +15,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -35,7 +40,7 @@ HASHES_EXT1B = {
     "epu_brasil_baker_bloom_davis_raw_20261102.csv": "00c6d37d10d3539ebd67fd186c3827bec577e6687763e1c22689059be607c5e3",
     "epu_brasil_baker_bloom_davis_metadata_20261102.json": "3bcce6b6176fa73651f9a6d62987e9078e94649e6e31173af397ac28ff84d708",
 }
-ORIGEM_TESTE = pd.Timestamp("2015-06-01")
+ORIGEM_TESTE = pd.Timestamp("2015-06-01")  # um mês m(t) da grade (também origem do P3)
 
 
 @pytest.fixture(scope="module")
@@ -104,7 +109,7 @@ def test_gitattributes_protege_raw_exogenas() -> None:
 
 # ================================================================ asserts de disponibilidade (negativos)
 def _com(tab: pd.DataFrame, coluna: str, valor) -> pd.DataFrame:
-    """Cópia da tabela com ``coluna`` alterada na origem 2015-06."""
+    """Cópia da tabela com ``coluna`` alterada no mês m(t) = 2015-06."""
     t = tab.copy()
     t.loc[t["origem_m_t"] == ORIGEM_TESTE, coluna] = valor
     return t
@@ -162,16 +167,27 @@ def _perturbar(brutos: dict, serie: str, depois: pd.Timestamp) -> dict:
     ("epu", pd.Timestamp("2015-06-01")),
     ("ibcbr", pd.Timestamp("2015-04-01")),
 ])
-def test_dado_posterior_ao_limite_nao_muda_a_origem(px, brutos, tab, serie, depois) -> None:
-    """Alterar todos os dados de uma série posteriores ao limite da origem 2015-06 não muda a linha dessa origem."""
+def test_dado_posterior_ao_limite_nao_muda_o_mes(px, brutos, tab, serie, depois) -> None:
+    """Alterar todos os dados de uma série posteriores ao limite do mês m(t) = 2015-06 não muda a linha desse mês."""
     alterada = px.montar_exogenas(_perturbar(brutos, serie, depois))
     a = tab[tab["origem_m_t"] == ORIGEM_TESTE].reset_index(drop=True)
     b = alterada[alterada["origem_m_t"] == ORIGEM_TESTE].reset_index(drop=True)
     pd.testing.assert_frame_equal(a, b)
-    assert not tab.equals(alterada), "a perturbação deveria mudar alguma origem posterior"
+    assert not tab.equals(alterada), "a perturbação deveria mudar algum mês posterior"
 
 
 # ================================================================ colunas, Focus e NaN
+def test_grade_de_252_meses_contem_as_155_origens_do_p3(px) -> None:
+    """A grade tem 252 meses (2005-01 a 2025-12); as origens de previsão do P3 são outra coisa: 155
+    distintas (2013-01 a 2025-11 em ``results/predictions/e3_previsoes.csv``), todas dentro da grade."""
+    assert len(px.MESES_GRADE) == 252
+    assert (f"{px.MESES_GRADE[0]:%Y-%m}", f"{px.MESES_GRADE[-1]:%Y-%m}") == ("2005-01", "2025-12")
+    origens_p3 = pd.read_csv(RAIZ / "results" / "predictions" / "e3_previsoes.csv", usecols=["origem_m_t"],
+                             dtype=str)["origem_m_t"].unique()
+    assert len(origens_p3) == 155 and (min(origens_p3), max(origens_p3)) == ("2013-01", "2025-11")
+    assert set(origens_p3) <= {f"{m:%Y-%m}" for m in px.MESES_GRADE}
+
+
 def test_sem_colunas_em_nivel_bruto(px, csv) -> None:
     """Só variações (Δ em p.p. ou 100·Δlog) e o Focus do mês-alvo; nenhuma coluna em nível, e IBC-Br sem Δlog de 1 mês."""
     assert list(csv.columns) == px.COLUNAS
@@ -181,9 +197,9 @@ def test_sem_colunas_em_nivel_bruto(px, csv) -> None:
     assert px.colunas_em_nivel(["selic_meta_aa", "cambio_dlog1", "epu_mm3"]) == ["selic_meta_aa", "epu_mm3"]
 
 
-def test_zero_origens_sem_focus_com_dia_14(px, tab, csv) -> None:
-    """Nenhuma origem 2005-01..2025-12 fica sem Focus em h = 1, 2, 3, 6, 12 com ``Data <= dia 14`` de m(t)+1."""
-    assert px.origens_sem_focus(tab) == {h: [] for h in (1, 2, 3, 6, 12)}
+def test_zero_meses_sem_focus_com_dia_14(px, tab, csv) -> None:
+    """Nenhum mês m(t) da grade 2005-01..2025-12 fica sem Focus em h = 1, 2, 3, 6, 12 com ``Data <= dia 14`` de m(t)+1."""
+    assert px.meses_sem_focus(tab) == {h: [] for h in (1, 2, 3, 6, 12)}
     for h in (1, 2, 3, 6, 12):
         assert (csv[f"focus_coleta_h{h}"] <= csv["corte"]).all() and (csv["corte"].str[-2:] == "14").all()
     sem = _com(tab, "focus_h6", float("nan"))
@@ -191,9 +207,9 @@ def test_zero_origens_sem_focus_com_dia_14(px, tab, csv) -> None:
         px.conferir_focus(sem)
 
 
-def test_zero_nan_nas_252_origens(px, tab, csv) -> None:
-    """252 origens (2005-01 a 2025-12) sem NaN; o CSV gravado (LF) é exatamente o recalculado."""
-    assert len(csv) == 252 and list(csv["origem_m_t"]) == [f"{m:%Y-%m}" for m in px.ORIGENS]
+def test_zero_nan_nos_252_meses_da_grade(px, tab, csv) -> None:
+    """Os 252 meses da grade (2005-01 a 2025-12) sem NaN; o CSV gravado (LF) é exatamente o recalculado."""
+    assert len(csv) == 252 and list(csv["origem_m_t"]) == [f"{m:%Y-%m}" for m in px.MESES_GRADE]
     assert not (csv == "").any().any()
     assert not tab.isna().any().any()
     px.conferir_tabela(tab)
@@ -202,13 +218,42 @@ def test_zero_nan_nas_252_origens(px, tab, csv) -> None:
     assert px.formatar(tab).to_csv(index=False, lineterminator="\n").encode("utf-8") == texto
 
 
+# texto literal integral aprovado da DEC-029 (coluna "Decisão Atual")
+TEXTO_DEC_029 = (
+    "DEC-029 (09/12/2026) — Dados exógenos da DEC-026. Fonte: os 5 brutos do V6 extraídos em 2026-11-02 "
+    "(Focus/Olinda ExpectativaMercadoMensais, Mediana, baseCalculo=0; SGS 432; SGS 3698; SGS 24363; EPU "
+    "Baker-Bloom-Davis Brasil), copiados sem alteração, com SHA-256, sem download novo. Disponibilidade na "
+    "origem m(t), com informação até o dia 14 de m(t)+1: Focus e Selic com data <= dia 14; câmbio e EPU até "
+    "m(t); IBC-Br até m(t)-2. Transformações: Selic Δ1 e Δ12 (p.p.); câmbio 100·Δlog 1 e 12; EPU 100·Δlog 1 "
+    "e 100·Δlog da MM3; IBC-Br 100·Δlog 12 (e Δlog 1 só se dessazonalizado). Nenhuma variável em nível. "
+    "Revisão: Focus, Selic e câmbio não são revisados; EPU e IBC-Br na safra de 2026-11-02 (limitação "
+    "declarada, DEC-026 item 7). Cada defasagem é verificada por assert por série."
+)
+# URLs completas registradas na justificativa: fonte do EPU, conferência 1a (SGS 24363) e conferência 1b (Olinda)
+URLS_JUSTIFICATIVA_DEC_029 = [
+    "https://www.policyuncertainty.com/media/Brazil_Policy_Uncertainty_Data.csv",
+    "https://www3.bcb.gov.br/sgspub/consultarmetadados/consultarMetadadosSeries.do"
+    "?method=consultarMetadadosSeriesInternet&hdOidSerieSelecionada=24363",
+    "https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/swagger-ui3",
+    "https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/documentacao",
+]
+
+
 def test_dec_029_registrada_com_o_texto_aprovado() -> None:
-    """A DEC-029 está no diário com o texto literal da decisão e as URLs das duas conferências oficiais; DEC-020 segue sem uso."""
+    """A coluna "Decisão Atual" da DEC-029 é exatamente o texto literal integral aprovado; a coluna
+    "Justificativa" registra exatamente as 4 URLs completas (EPU, conferência 1a e conferência 1b);
+    a DEC-029 aparece uma única vez e DEC-020 segue sem uso."""
     diario = (RAIZ / "docs" / "diario_decisoes.md").read_text(encoding="utf-8")
-    linha = next(l for l in diario.splitlines() if l.startswith("| DEC-029 |"))
-    assert ("DEC-029 (09/12/2026) — Dados exógenos da DEC-026. Fonte: os 5 brutos do V6 extraídos em 2026-11-02 "
-            "(Focus/Olinda ExpectativaMercadoMensais, Mediana, baseCalculo=0; SGS 432; SGS 3698; SGS 24363; EPU "
-            "Baker-Bloom-Davis Brasil), copiados sem alteração, com SHA-256, sem download novo.") in linha
-    assert "IBC-Br até m(t)-2" in linha and "Nenhuma variável em nível." in linha
-    assert "hdOidSerieSelecionada=24363" in linha and "Expectativas/versao/v1/swagger-ui3" in linha
+    linhas = diario.splitlines()
+    cabecalho = [c.strip() for c in next(l for l in linhas if l.startswith("| ID |")).strip().strip("|").split("|")]
+    dec = [l for l in linhas if l.startswith("| DEC-029 |")]
+    assert len(dec) == 1
+    celulas = [c.strip() for c in dec[0].strip().strip("|").split("|")]
+    assert len(celulas) == len(cabecalho) == 12
+    coluna = dict(zip(cabecalho, celulas))
+    assert coluna["Decisão Atual"] == TEXTO_DEC_029
+    justificativa = coluna["Justificativa"]
+    assert re.findall(r"https?://[^\s`\"),]+", justificativa) == URLS_JUSTIFICATIVA_DEC_029
+    for url in URLS_JUSTIFICATIVA_DEC_029:
+        assert f"`{url}`" in justificativa, url
     assert "| DEC-020 |" not in diario

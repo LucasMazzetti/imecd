@@ -8,15 +8,21 @@ O que faz (sem rodar nenhum modelo da DEC-026, que fica para o EXT-3):
 1. Lê SOMENTE ``data/raw_exogenas/`` (cópia bit a bit dos 5 brutos do V6 extraídos em
    2026-11-02 e dos 5 metadados), conferindo cada arquivo contra
    ``data/raw_exogenas/SHA256SUMS.txt`` antes de processar. Não baixa nada.
-2. Alinha as 5 séries às 252 origens do P3 (m(t) = 2005-01 a 2025-12) com a regra da
-   DEC-029: informação até o dia 14 de m(t)+1.
+2. Alinha as 5 séries aos 252 meses m(t) de 2005-01 a 2025-12 com a regra da DEC-029:
+   informação até o dia 14 de m(t)+1. Esses 252 meses são a grade mensal completa do
+   recorte P3, usada na preparação das exógenas (cobre treino e avaliação); NÃO são
+   origens de previsão. O P3 tem 155 origens distintas de previsão (2013-01 a 2025-11,
+   DEC-019 e ``results/predictions/e3_previsoes.csv``), todas contidas nessa grade. A
+   coluna ``origem_m_t`` do CSV guarda o mês m(t) de cada linha da grade: em qualquer
+   mês m(t) usado depois como origem ou como linha de treino, a linha só tem informação
+   disponível no dia 14 de m(t)+1.
 
    - Focus (Olinda ``ExpectativaMercadoMensais``, Mediana, ``baseCalculo = 0``): para cada
      h em {1, 2, 3, 6, 12}, a última coleta com ``Data <= dia 14 de m(t)+1`` e
      ``DataReferencia = m(t)+h`` (``merge_asof`` backward).
    - Selic (SGS 432, diária): o valor de ``data <= dia 14 de m(t)+1`` (``merge_asof``
-     backward); Δ1 e Δ12 em pontos percentuais entre esse valor e o das origens m(t)−1 e
-     m(t)−12 (cada uma no seu próprio corte).
+     backward); Δ1 e Δ12 em pontos percentuais entre esse valor e o dos meses m(t)−1 e
+     m(t)−12 (cada um no seu próprio corte).
    - Câmbio (SGS 3698, média mensal): até m(t); 100·Δlog de 1 e de 12 meses.
    - EPU (Baker-Bloom-Davis, Brasil): até m(t); 100·Δlog de 1 mês e 100·Δlog de 1 mês da
      média móvel de 3 meses (MM3 de m = média de m−2, m−1 e m).
@@ -26,10 +32,10 @@ O que faz (sem rodar nenhum modelo da DEC-026, que fica para o EXT-3):
      não entra (DEC-029).
 
    Nenhuma variável entra em nível bruto. Um ``assert`` por série falha se a informação
-   usada numa origem tiver data posterior ao limite daquela série
+   usada num mês m(t) tiver data posterior ao limite daquela série
    (``conferir_disponibilidade``), e outro exige que as séries mensais usem exatamente o
-   mês-limite (sem lacuna). Checagem obrigatória: 0 origens sem Focus em cada h e 0 NaN
-   nas 252 origens; se falhar, nada é gravado.
+   mês-limite (sem lacuna). Checagem obrigatória: 0 meses m(t) sem Focus em cada h e 0
+   NaN nos 252 meses da grade; se falhar, nada é gravado.
 3. Grava ``data/processed/ext_exogenas_alinhadas.csv`` (LF). Recusa sobrescrever.
 
 Revisão (DEC-029): Focus, Selic e câmbio não são revisados; IBC-Br e EPU ficam na safra
@@ -61,7 +67,8 @@ BRUTOS = {
 }
 METADADOS = {k: v.replace("_raw_", "_metadata_").rsplit(".", 1)[0] + ".json" for k, v in BRUTOS.items()}
 
-ORIGENS = pd.date_range("2005-01-01", "2025-12-01", freq="MS")
+# grade mensal completa do recorte P3 (252 meses, treino e avaliação); não são as 155 origens de previsão do P3
+MESES_GRADE = pd.date_range("2005-01-01", "2025-12-01", freq="MS")
 DIA_CORTE = 14
 HORIZONTES = (1, 2, 3, 6, 12)
 DEFASAGEM_IBCBR = 2  # IBC-Br até m(t) − 2
@@ -158,13 +165,13 @@ def ler_focus(conteudo: bytes) -> pd.DataFrame:
 
 # ================================================================ calendário e limites
 def corte(m_t: pd.Timestamp) -> pd.Timestamp:
-    """Data de corte da origem: dia 14 de m(t)+1 (DEC-029)."""
+    """Data de corte do mês m(t): dia 14 de m(t)+1 (DEC-029)."""
     m1 = pd.Timestamp(m_t) + pd.DateOffset(months=1)
     return pd.Timestamp(year=m1.year, month=m1.month, day=DIA_CORTE)
 
 
 def limites(m_t: pd.Timestamp) -> dict[str, pd.Timestamp]:
-    """Limite de disponibilidade de cada série na origem m(t) (DEC-029)."""
+    """Limite de disponibilidade de cada série no mês m(t) (DEC-029)."""
     m_t = pd.Timestamp(m_t)
     return {"focus": corte(m_t), "selic": corte(m_t), "cambio": m_t, "epu": m_t,
             "ibcbr": m_t - pd.DateOffset(months=DEFASAGEM_IBCBR)}
@@ -187,41 +194,42 @@ def _dlog(disp: pd.Series, k: int, rotulo: str) -> float:
 
 
 # ================================================================ alinhamento
-def selic_no_corte(selic: pd.Series, origens: pd.DatetimeIndex) -> pd.DataFrame:
-    """Selic vigente em cada corte (``data <= dia 14 de m(t)+1``, ``merge_asof`` backward)."""
-    esq = pd.DataFrame({"origem": origens, "corte": [corte(m) for m in origens]})
+def selic_no_corte(selic: pd.Series, meses: pd.DatetimeIndex) -> pd.DataFrame:
+    """Selic vigente no corte de cada mês m(t) (``data <= dia 14 de m(t)+1``, ``merge_asof`` backward)."""
+    esq = pd.DataFrame({"mes": meses, "corte": [corte(m) for m in meses]})
     dir_ = pd.DataFrame({"data_ref": selic.index, "selic": selic.to_numpy()})
     al = pd.merge_asof(esq.sort_values("corte"), dir_, left_on="corte", right_on="data_ref", direction="backward")
     assert al["data_ref"].notna().all() and (al["data_ref"] <= al["corte"]).all(), "Selic: dado posterior ao corte"
-    return al.set_index("origem")
+    return al.set_index("mes")
 
 
-def focus_no_corte(focus: pd.DataFrame, origens: pd.DatetimeIndex, h: int) -> pd.DataFrame:
+def focus_no_corte(focus: pd.DataFrame, meses: pd.DatetimeIndex, h: int) -> pd.DataFrame:
     """Mediana do Focus para m(t)+h na última coleta com ``Data <= dia 14 de m(t)+1`` (``merge_asof`` backward por mês-alvo)."""
-    esq = pd.DataFrame({"origem": origens, "corte": [corte(m) for m in origens],
-                        "alvo": [m + pd.DateOffset(months=h) for m in origens]}).sort_values("corte")
+    esq = pd.DataFrame({"mes": meses, "corte": [corte(m) for m in meses],
+                        "alvo": [m + pd.DateOffset(months=h) for m in meses]}).sort_values("corte")
     dir_ = focus.rename(columns={"Data": "coleta"}).sort_values("coleta")
     al = pd.merge_asof(esq, dir_, left_on="corte", right_on="coleta", left_by="alvo", right_by="ref",
                        direction="backward")
-    return al.set_index("origem").sort_index()
+    return al.set_index("mes").sort_index()
 
 
-def montar_exogenas(brutos: dict[str, bytes], origens: pd.DatetimeIndex = ORIGENS) -> pd.DataFrame:
-    """Tabela alinhada (uma linha por origem) com as transformações da DEC-029, sem nível bruto.
+def montar_exogenas(brutos: dict[str, bytes], meses: pd.DatetimeIndex = MESES_GRADE) -> pd.DataFrame:
+    """Tabela alinhada (uma linha por mês m(t) da grade) com as transformações da DEC-029, sem nível bruto.
 
-    Chama ``conferir_disponibilidade`` (um assert por série) e ``conferir_tabela``
-    (252 origens, 0 NaN, 0 origens sem Focus) antes de devolver.
+    Chama ``conferir_focus``, ``conferir_disponibilidade`` (um assert por série) e
+    ``conferir_tabela`` (os 252 meses da grade, 0 NaN) antes de devolver. A grade cobre
+    treino e avaliação; as 155 origens de previsão do P3 (2013-01 a 2025-11) são parte dela.
     """
     selic, cambio, ibcbr = ler_sgs(brutos["selic"]), ler_sgs(brutos["cambio"]), ler_sgs(brutos["ibcbr"])
     epu, focus = ler_epu(brutos["epu"]), ler_focus(brutos["focus"])
     for nome, s in (("câmbio", cambio), ("IBC-Br", ibcbr)):
         assert (s.index.day == 1).all(), f"{nome}: datas fora do dia 1º"
-    estendidas = pd.date_range(origens[0] - pd.DateOffset(months=12), origens[-1], freq="MS")
+    estendidas = pd.date_range(meses[0] - pd.DateOffset(months=12), meses[-1], freq="MS")
     sel = selic_no_corte(selic, estendidas)
     epu_mm3 = epu.rolling(3, min_periods=3).mean().dropna()
 
     linhas = []
-    for m_t in origens:
+    for m_t in meses:
         lim = limites(m_t)
         cam = _mensal_ate(cambio, lim["cambio"], "câmbio")
         ep = _mensal_ate(epu, lim["epu"], "EPU")
@@ -239,31 +247,31 @@ def montar_exogenas(brutos: dict[str, bytes], origens: pd.DatetimeIndex = ORIGEN
         })
     tab = pd.DataFrame(linhas).set_index("origem_m_t")
     for h in HORIZONTES:
-        f = focus_no_corte(focus, origens, h)
+        f = focus_no_corte(focus, meses, h)
         tab[f"focus_h{h}"] = f["Mediana"]
         tab[f"focus_coleta_h{h}"] = f["coleta"]
         tab[f"focus_ref_h{h}"] = f["ref"]
     tab = tab.reset_index()[COLUNAS]
     conferir_focus(tab)
     conferir_disponibilidade(tab)
-    conferir_tabela(tab, origens)
+    conferir_tabela(tab, meses)
     return tab
 
 
 # ================================================================ conferências (asserts)
-def origens_sem_focus(tab: pd.DataFrame) -> dict[int, list[str]]:
-    """Origens sem Mediana do Focus em cada h (checagem obrigatória do EXT-2; o esperado é nenhuma)."""
+def meses_sem_focus(tab: pd.DataFrame) -> dict[int, list[str]]:
+    """Meses m(t) da grade sem Mediana do Focus em cada h (checagem obrigatória do EXT-2; o esperado é nenhum)."""
     return {h: [f"{m:%Y-%m}" for m in tab.loc[tab[f"focus_h{h}"].isna(), "origem_m_t"]] for h in HORIZONTES}
 
 
 def conferir_focus(tab: pd.DataFrame) -> None:
-    """Falha (listando as origens) se alguma origem ficar sem Focus em algum h com ``Data <= dia 14``."""
-    faltas = {h: o for h, o in origens_sem_focus(tab).items() if o}
-    assert not faltas, f"Origens sem Focus com Data <= dia {DIA_CORTE}: {faltas}"
+    """Falha (listando os meses) se algum mês m(t) da grade ficar sem Focus em algum h com ``Data <= dia 14``."""
+    faltas = {h: o for h, o in meses_sem_focus(tab).items() if o}
+    assert not faltas, f"Meses m(t) sem Focus com Data <= dia {DIA_CORTE}: {faltas}"
 
 
 def conferir_disponibilidade(tab: pd.DataFrame) -> None:
-    """Um assert por série: nenhuma informação usada tem data posterior ao limite da série na origem.
+    """Um assert por série: nenhuma informação usada tem data posterior ao limite da série no mês m(t).
 
     Focus e Selic: ``data <= dia 14 de m(t)+1`` (e o Focus é do mês-alvo m(t)+h); câmbio e
     EPU: mês ``<= m(t)``; IBC-Br: mês ``<= m(t) − 2``. Depois, exige que câmbio, EPU e IBC-Br
@@ -284,10 +292,10 @@ def conferir_disponibilidade(tab: pd.DataFrame) -> None:
         and (pd.to_datetime(tab["data_ref_ibcbr"]) == lim_ibc).all(), "Lacuna: série mensal sem o mês-limite"
 
 
-def conferir_tabela(tab: pd.DataFrame, origens: pd.DatetimeIndex = ORIGENS) -> None:
-    """252 origens (2005-01 a 2025-12) em ordem, colunas da DEC-029, 0 NaN e nenhuma coluna em nível bruto."""
+def conferir_tabela(tab: pd.DataFrame, meses: pd.DatetimeIndex = MESES_GRADE) -> None:
+    """Os 252 meses da grade (2005-01 a 2025-12) em ordem, colunas da DEC-029, 0 NaN e nenhuma coluna em nível bruto."""
     assert list(tab.columns) == COLUNAS
-    assert len(tab) == len(origens) == 252 and (pd.to_datetime(tab["origem_m_t"]).to_numpy() == origens.to_numpy()).all()
+    assert len(tab) == len(meses) == 252 and (pd.to_datetime(tab["origem_m_t"]).to_numpy() == meses.to_numpy()).all()
     assert not tab.isna().any().any(), "NaN na tabela alinhada"
     assert np.isfinite(tab[COLUNAS_VALOR].to_numpy(dtype=float)).all()
     assert not colunas_em_nivel(tab.columns), f"Coluna em nível bruto: {colunas_em_nivel(tab.columns)}"
@@ -316,12 +324,12 @@ def main(argv=None) -> int:
     if destino.exists():
         raise FileExistsError(f"{ARQ_SAIDA.as_posix()} já existe; a tabela é congelada.")
     tab = montar_exogenas(ler_brutos_verificados(RAIZ))
-    faltas = origens_sem_focus(tab)
-    print("Origens sem Focus (Data <= dia 14):", {h: len(o) for h, o in faltas.items()})
+    faltas = meses_sem_focus(tab)
+    print("Meses m(t) da grade sem Focus (Data <= dia 14):", {h: len(o) for h, o in faltas.items()})
     destino.parent.mkdir(parents=True, exist_ok=True)
     formatar(tab).to_csv(destino, index=False, lineterminator="\n")
-    print(f"[gravado] {ARQ_SAIDA.as_posix()}: {len(tab)} origens ({tab['origem_m_t'].iloc[0]:%Y-%m} a "
-          f"{tab['origem_m_t'].iloc[-1]:%Y-%m}), {tab.isna().sum().sum()} NaN, {len(COLUNAS)} colunas")
+    print(f"[gravado] {ARQ_SAIDA.as_posix()}: {len(tab)} meses da grade ({tab['origem_m_t'].iloc[0]:%Y-%m} a "
+          f"{tab['origem_m_t'].iloc[-1]:%Y-%m}; não são origens de previsão), {tab.isna().sum().sum()} NaN, {len(COLUNAS)} colunas")
     return 0
 
 
