@@ -72,8 +72,11 @@ def test_sha256_da_extracao_confere(pp) -> None:
     assert pp.sha256(conteudo) == meta["sha256_bruto"]
     assert meta["url_consulta"] == pp.URL_SIDRA and meta["variaveis_solicitadas"] == ["63"]
     assert meta["ultimo_mes"] == "2026-10" and "NÃO VERIFICADO" in meta["calendario_divulgacao_ibge"]
-    assert sorted(p.name for p in pasta.iterdir()) == sorted(
+    assert sorted(p.name for p in pasta.iterdir() if p.is_file()) == sorted(
         ["SHA256SUMS.txt", meta["arquivo_bruto"], meta["arquivo_bruto"].replace("_raw_", "_metadata_")])
+    # única subpasta: a extração do Pedido EXT-0 (2026-11), com manifesto próprio, conferida em
+    # tests/test_ext_confronto_nov2026.py; a extração do Pedido 6 acima segue sem 2026-11
+    assert sorted(p.name for p in pasta.iterdir() if not p.is_file()) == ["nov2026"]
 
 
 def test_sha256_alterado_e_rejeitado(pp, tmp_path) -> None:

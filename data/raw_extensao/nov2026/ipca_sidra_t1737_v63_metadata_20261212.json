@@ -1,0 +1,18 @@
+{
+  "fonte_oficial": "IBGE - Sistema IBGE de Recuperação Automática (SIDRA)",
+  "tabela": "1737",
+  "variaveis_solicitadas": [
+    "63"
+  ],
+  "url_consulta": "https://apisidra.ibge.gov.br/values/t/1737/n1/all/v/63/p/all",
+  "data_hora_extracao_utc": "2026-12-12T04:38:48.373485+00:00",
+  "arquivo_bruto": "ipca_sidra_t1737_v63_raw_20261212.json",
+  "sha256_bruto": "4f96402847b107f29d18c123fd68bd6aaaa12002b777fb70c27241d0df14a891",
+  "total_registros_json": 565,
+  "primeiro_mes": "2005-01",
+  "ultimo_mes": "2026-11",
+  "valor_2026_11": 0.36,
+  "igual_extracao_pedido6_ate_2026_10": true,
+  "finalidade": "DEC-027 (b): confronto descritivo da previsão prospectiva de nov/2026 (Pedido EXT-0)",
+  "calendario_divulgacao_ibge": "NÃO VERIFICADO (data de divulgação 2026-12-11 informada no Pedido EXT-0)"
+}
