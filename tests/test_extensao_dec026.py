@@ -1,8 +1,9 @@
 """Testes do Pedido EXT-3 (DEC-026, DEC-029 e DEC-030): ``scripts/executar_extensao_dec026.py`` e suas 3 saídas.
 
-Conferem: anti-vazamento (alterar dados posteriores à origem não muda a previsão; assert
-que barra exógena posterior ao corte), igualdade exata do G0 com ``e3_previsoes.csv``,
-herança de (p, sazonal) do ``ar_sazonal`` (G0), reprodução do ridge e do rf do P3 pelas
+Conferem: anti-vazamento (numa origem e h = 3, alterar dados posteriores à origem não muda
+as previsões; assert que barra exógena posterior ao corte), igualdade exata do G0 com
+``e3_previsoes.csv``, (p, sazonal) lidos só de ``e3_previsoes.csv`` (o script não reestima o
+G0) e herdados pelo ARX, reprodução do ridge e do rf do P3 pelas
 funções com colunas, contagem exata de pares (4 por célula em ``extensao``; 9 por
 (janela, h) em ``extensao_secundaria``), recálculo independente de DM, Holm e vereditos
 da DEC-016, ``ar_sazonal_direto`` fora dos testes, os dois alertas obrigatórios e LF.
@@ -134,7 +135,9 @@ def _perturbar_futuro(ex, y, exog, m_t):
 
 @pytest.mark.parametrize("janela", ["expansiva", "deslizante96"])
 def test_dados_futuros_nao_mudam_a_previsao(ex, y, exog, e3, janela) -> None:
-    """Alterar IPCA e exógenas posteriores à origem não muda nenhuma previsão da extensão nessa origem (h = 3)."""
+    """Só na origem 2019-06, h = 3 e na ``janela`` do parâmetro: trocar o IPCA e as exógenas (Focus e as 7 da
+    DEC-029) posteriores a m(t) não muda as previsões de ar_sazonal_direto (G0), arx (G1), arx (G2), ridge (G2),
+    lasso (G2) e rf (G2), nem a busca de hiperparâmetros do rf (G2) feita nessa origem."""
     h, m_t = 3, ORIGEM_TESTE
     par = ex.parametros_ar_g0(e3)[(janela, f"{m_t:%Y-%m}")]
     y2, exog2 = _perturbar_futuro(ex, y, exog, m_t)
@@ -180,8 +183,8 @@ def test_g0_identico_ao_e3(ex, prev, e3) -> None:
         ex.conferir_g0(errado, e3)
 
 
-def test_heranca_de_p_e_sazonal(ex, prev, e3, y) -> None:
-    """arx (G1, G2) e ar_sazonal_direto (G0) usam o (p, sazonal) do ar_sazonal (G0) da mesma (janela, origem)."""
+def test_heranca_de_p_e_sazonal(ex, prev, e3) -> None:
+    """arx (G1, G2) e ar_sazonal_direto (G0) gravados usam o (p, sazonal) lido de ``e3_previsoes.csv`` na mesma (janela, origem)."""
     par = ex.parametros_ar_g0(e3)
     herdados = prev[prev["modelo"].isin(["arx", "ar_sazonal_direto"])]
     assert len(herdados) == 3 * 144 * 10
@@ -189,11 +192,51 @@ def test_heranca_de_p_e_sazonal(ex, prev, e3, y) -> None:
         d = json.loads(r["parametros"])
         assert (d["p"], d["sazonal"]) == par[(r["janela"], r["origem_m_t"])]
         assert d["n_exogenas"] == {"G0": 0, "G1": 1, "G2": 8}[r["conjunto"]]
-    assert ex.conferir_ar_sazonal_g0(y, e3, "deslizante96", ["2013-01", "2025-11"]) == 2
-    e3_errado = e3.copy()
-    e3_errado.loc[(e3_errado["modelo"] == "ar_sazonal") & (e3_errado["origem_m_t"] == "2025-11"), "previsto"] += 1e-6
-    with pytest.raises(AssertionError, match="não reproduzido"):
-        ex.conferir_ar_sazonal_g0(y, e3_errado, "expansiva", ["2025-11"])
+
+
+def test_p_e_sazonal_lidos_so_de_e3_previsoes(ex, e3) -> None:
+    """``parametros_ar_g0`` devolve exatamente o (p, sazonal) da coluna ``parametros`` do ``ar_sazonal`` em
+    ``e3_previsoes.csv`` (155 origens por janela) e falha se faltar linha, se o formato for inválido ou se
+    (p, sazonal) mudar entre os h de uma mesma (janela, origem)."""
+    par = ex.parametros_ar_g0(e3)
+    ar = e3[e3["modelo"] == "ar_sazonal"]
+    assert len(par) == 2 * 155
+    for _, r in ar.iterrows():
+        d = json.loads(r["parametros"])
+        assert par[(r["janela"], r["origem_m_t"])] == (d["p"], d["sazonal"])
+    i = ar.index[(ar["janela"] == "expansiva") & (ar["h"] == 3) & (ar["origem_m_t"] == "2019-06")][0]
+    with pytest.raises(AssertionError, match="ausente ou repetido"):
+        ex.parametros_ar_g0(e3.drop(index=i))
+    for texto, msg in (('{"p":1}', "parametros inválido"), ('{"p":0,"sazonal":true}', "p inválido"),
+                       ('{"p":true,"sazonal":true}', "p inválido"), ('{"p":2,"sazonal":1}', "sazonal inválido")):
+        errado = e3.copy()
+        errado.loc[i, "parametros"] = texto
+        with pytest.raises(AssertionError, match=msg):
+            ex.parametros_ar_g0(errado)
+    errado = e3.copy()
+    p, s = json.loads(e3.loc[i, "parametros"]).values()
+    errado.loc[i, "parametros"] = json.dumps({"p": 6 if p != 6 else 5, "sazonal": s}, separators=(",", ":"))
+    with pytest.raises(AssertionError, match="diferentes entre os h"):
+        ex.parametros_ar_g0(errado)
+
+
+def test_script_nao_reestima_o_g0() -> None:
+    """O script não importa nem chama ``estimar_ar_sazonal_origem`` (nem outra função de ``imecd.econometria``):
+    o G0 e o (p, sazonal) vêm só de ``results/predictions/e3_previsoes.csv`` (DEC-030)."""
+    import ast
+    arvore = ast.parse(ARQ_SCRIPT.read_text(encoding="utf-8"))
+    nomes = {n.id for n in ast.walk(arvore) if isinstance(n, ast.Name)} | {
+        n.attr for n in ast.walk(arvore) if isinstance(n, ast.Attribute)}
+    importados = set()
+    for n in ast.walk(arvore):
+        if isinstance(n, ast.ImportFrom):
+            importados |= {f"{n.module}.{a.name}" for a in n.names} | {n.module}
+        elif isinstance(n, ast.Import):
+            importados |= {a.name for a in n.names}
+    assert "estimar_ar_sazonal_origem" not in nomes and "conferir_ar_sazonal_g0" not in nomes
+    assert not any(i.startswith("imecd.econometria") for i in importados)
+    assert "estimar_ar_sazonal_origem" not in ARQ_SCRIPT.read_text(encoding="utf-8")
+    assert 'ARQ_E3 = Path("results") / "predictions" / "e3_previsoes.csv"' in ARQ_SCRIPT.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("janela, h, i", [("expansiva", 3, 5), ("deslizante96", 12, 24)])
@@ -316,7 +359,8 @@ def test_dm_holm_e_veredito_recalculados(ex, prev, t03) -> None:
 
 
 def test_metricas_recalculadas(prev, t02) -> None:
-    """``ext_t02``: MAE, RMSE, viés e razões ao ar_sazonal (G0) recalculados das previsões; 13 linhas por (janela, h)."""
+    """``ext_t02``: 13 linhas por (janela, h) com N = 144; MAE, RMSE, viés, ``RMSE_rel_ar`` e ``MAE_rel_ar``
+    (razões ao ar_sazonal do G0) recalculados das previsões gravadas, com diferença < 1e-12."""
     assert len(t02) == 13 * 10 and (t02["N"] == 144).all()
     for _, r in t02.iterrows():
         bloco = prev[(prev["janela"] == r["janela"]) & (prev["h"] == r["h"])]
@@ -325,6 +369,7 @@ def test_metricas_recalculadas(prev, t02) -> None:
         assert abs(np.sqrt((e ** 2).mean()) - r["RMSE"]) < 1e-12 and abs(np.abs(e).mean() - r["MAE"]) < 1e-12
         assert abs(e.mean() - r["vies"]) < 1e-12
         assert abs(np.sqrt((e ** 2).mean()) / np.sqrt((ar ** 2).mean()) - r["RMSE_rel_ar"]) < 1e-12
+        assert abs(np.abs(e).mean() / np.abs(ar).mean() - r["MAE_rel_ar"]) < 1e-12
 
 
 def test_ar_sazonal_direto_fora_dos_testes(t02, t03) -> None:

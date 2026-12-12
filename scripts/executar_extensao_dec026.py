@@ -19,7 +19,9 @@ Entradas (todas conferidas, nada é baixado):
   ``data/raw_exogenas/`` são conferidos contra ``SHA256SUMS.txt``, a tabela é recalculada
   por ``scripts/preparar_exogenas_ext.py`` e precisa ser byte a byte igual ao CSV; os
   asserts de disponibilidade da DEC-029 (``conferir_disponibilidade``) são refeitos;
-- G0: ``results/predictions/e3_previsoes.csv`` (reuso sem reexecução).
+- G0: ``results/predictions/e3_previsoes.csv`` (reuso sem reexecução: nenhum modelo do G0
+  é reestimado; as previsões de ``ar_sazonal``, ``ridge`` e ``rf`` são copiadas com assert de
+  igualdade exata, e (p, sazonal) do ``ar_sazonal`` é lido só da coluna ``parametros``).
 
 Conjuntos e modelos (DEC-030):
 
@@ -32,8 +34,9 @@ Conjuntos e modelos (DEC-030):
 - Em G1 e G2: ``arx``, ``ridge``, ``lasso`` e ``rf``.
   * ARX-sazonal: MQO direto de y(m(s)+h) sobre constante, ``lag_1``…``lag_p`` (IPCA em
     m(s)), as dummies do mês-alvo m(s)+h (se ``sazonal``) e as exógenas do conjunto em
-    m(s). (p, sazonal) herdados do ``ar_sazonal`` (G0) gravado na mesma (janela, origem),
-    sem AIC próprio. Amostra = a do ML (``treino_ml``: 2005-12 <= m(s) <= m(t)-h; na
+    m(s). (p, sazonal) herdados do ``ar_sazonal`` (G0) na mesma (janela, origem), lidos da
+    coluna ``parametros`` de ``e3_previsoes.csv`` (``parametros_ar_g0``), sem AIC próprio e
+    sem reestimar o ``ar_sazonal``. Amostra = a do ML (``treino_ml``: 2005-12 <= m(s) <= m(t)-h; na
     deslizante96, também m(s) >= m(t)-84).
   * Ridge, LASSO e RF: trava, amostra e validação da DEC-014 (``treino_ml``,
     ``TimeSeriesSplit(3, test_size=12, gap=h-1)`` conferido por
@@ -91,7 +94,6 @@ if str(RAIZ / "src") not in sys.path:
 
 from imecd.atributos import ATRIBUTOS, CHAVE_H, COLUNA_ALVO, construir_atributos  # noqa: E402
 from imecd.dados import carregar_ipca  # noqa: E402
-from imecd.econometria import estimar_ar_sazonal_origem, sequencia_origens  # noqa: E402
 from imecd.inferencia import ajustar_holm, comparar_dm  # noqa: E402
 from imecd.ml import (  # noqa: E402
     GRADE_ALPHA_RIDGE,
@@ -112,7 +114,6 @@ from imecd.protocolo import (  # noqa: E402
     N_DOBRAS_P3,
     TAMANHO_VALIDACAO_P3,
     gerar_origens_alvos,
-    recortar_serie_origem,
     treino_ml,
     validar_amostra_oficial,
 )
@@ -148,7 +149,6 @@ MAX_ITER_LASSO = 10000
 NIVEL_DEC016 = 0.05
 N_ALVOS = 144
 INDICES_FUMACA = (0, 72, 143)  # 3 origens por (janela, h): a primeira, uma do meio e a última
-TOLERANCIA_AR = 1e-12
 
 ALERTA_FOCUS_H1 = ("alerta (i): em h=1 o Focus coletado até o dia 14 de m(t)+1 é quase nowcast do mês-alvo; "
                    "vantagem em h=1 não vale como previsão pura")
@@ -230,42 +230,35 @@ def ler_e3(raiz: Path = RAIZ) -> pd.DataFrame:
 
 
 def parametros_ar_g0(e3: pd.DataFrame) -> dict[tuple[str, str], tuple[int, bool]]:
-    """(p, sazonal) do ``ar_sazonal`` (G0) por (janela, origem), lidos de ``e3_previsoes.csv``.
+    """(p, sazonal) do ``ar_sazonal`` (G0) por (janela, origem), lidos SÓ da coluna ``parametros`` de ``e3_previsoes.csv``.
 
-    Exige um único valor por (janela, origem): uma estimação por origem atende todos os h.
+    Nada do G0 é reestimado (DEC-030: "G0 reusa e3_previsoes.csv sem reexecução").
+    Asserts: (1) presença: cada (janela, h) do P3 tem uma linha de ``ar_sazonal`` em cada
+    uma das 144 origens de ``gerar_origens_alvos``, sem repetição; (2) formato: JSON com
+    exatamente as chaves ``p`` (inteiro de 1 a 6, não booleano) e ``sazonal`` (booleano);
+    (3) unicidade: o mesmo (p, sazonal) em todos os h de uma mesma (janela, origem), pois
+    uma única estimação por origem atende todos os h. Levanta ``AssertionError``.
     """
     ar = e3[e3["modelo"] == "ar_sazonal"]
+    for janela in JANELAS:
+        for h in HORIZONTES_P3:
+            g = ar[(ar["janela"] == janela) & (ar["h"] == h)]
+            esperadas = [f"{d:%Y-%m}" for d in gerar_origens_alvos(modo="P3", h=h)["origem_m_t"]]
+            assert sorted(g["origem_m_t"]) == esperadas, f"ar_sazonal ausente ou repetido em e3_previsoes.csv ({janela}/h={h})"
     saida: dict[tuple[str, str], tuple[int, bool]] = {}
     for (janela, origem), g in ar.groupby(["janela", "origem_m_t"]):
-        assert g["parametros"].nunique() == 1, f"ar_sazonal com (p, sazonal) diferentes em {janela}/{origem}"
-        d = json.loads(g["parametros"].iloc[0])
-        assert set(d) == {"p", "sazonal"}
-        saida[(janela, origem)] = (int(d["p"]), bool(d["sazonal"]))
+        lidos = set()
+        for texto in g["parametros"]:
+            assert isinstance(texto, str) and texto, f"parametros vazio do ar_sazonal em {janela}/{origem}"
+            d = json.loads(texto)
+            assert isinstance(d, dict) and set(d) == {"p", "sazonal"}, f"parametros inválido em {janela}/{origem}: {texto}"
+            assert isinstance(d["p"], int) and not isinstance(d["p"], bool) and 1 <= d["p"] <= 6, (
+                f"p inválido em {janela}/{origem}: {texto}")
+            assert isinstance(d["sazonal"], bool), f"sazonal inválido em {janela}/{origem}: {texto}"
+            lidos.add((d["p"], d["sazonal"]))
+        assert len(lidos) == 1, f"ar_sazonal com (p, sazonal) diferentes entre os h em {janela}/{origem}"
+        saida[(janela, origem)] = lidos.pop()
     return saida
-
-
-def conferir_ar_sazonal_g0(y: pd.Series, e3: pd.DataFrame, janela: str, origens) -> int:
-    """Reproduz o ``ar_sazonal`` (G0) nas origens pedidas com a função oficial e exige o gravado no P3.
-
-    Para cada origem: ``estimar_ar_sazonal_origem(recortar_serie_origem(y, m_t, janela))``
-    nos h que a origem tem no P3; (p, sazonal) devem ser iguais aos de ``e3_previsoes.csv``
-    e as previsões devem diferir em no máximo ``1e-12``. Devolve o número de origens
-    conferidas. Não grava nem substitui nada do G0.
-    """
-    ar = e3[(e3["modelo"] == "ar_sazonal") & (e3["janela"] == janela)]
-    n = 0
-    for origem in sorted(set(origens)):
-        g = ar[ar["origem_m_t"] == origem]
-        assert len(g) > 0, f"Origem {origem} sem ar_sazonal no P3"
-        info = recortar_serie_origem(y, pd.Timestamp(origem), janela=janela)
-        r = estimar_ar_sazonal_origem(info, tuple(int(h) for h in g["h"]))
-        d = json.loads(g["parametros"].iloc[0])
-        assert (r.p, r.sazonal) == (int(d["p"]), bool(d["sazonal"])), f"(p, sazonal) não reproduzidos em {janela}/{origem}"
-        for _, linha in g.iterrows():
-            assert abs(r.previsoes[int(linha["h"])] - float(linha["previsto"])) <= TOLERANCIA_AR, (
-                f"ar_sazonal não reproduzido em {janela}/h={linha['h']}/{origem}")
-        n += 1
-    return n
 
 
 # ================================================================ matriz, treino e teste
@@ -521,13 +514,9 @@ def executar(y: pd.Series, exog: pd.DataFrame, e3: pd.DataFrame, horizontes=HORI
     params_ar = parametros_ar_g0(e3)
     partes = []
     for janela in janelas:
-        origens = set()
-        for h in horizontes:
-            tab = gerar_origens_alvos(modo="P3", h=h)
-            idx = range(len(tab)) if indices is None else indices
-            origens |= {f"{tab['origem_m_t'].iloc[i]:%Y-%m}" for i in idx}
-        n = conferir_ar_sazonal_g0(y, e3, janela, origens)
-        relatar(f"[ok] {janela}: (p, sazonal) e previsões do ar_sazonal (G0) reproduzidos em {n} origens")
+        n = sum(1 for (j, _) in params_ar if j == janela)
+        relatar(f"[ok] {janela}: (p, sazonal) do ar_sazonal (G0) lidos de e3_previsoes.csv, sem reexecução "
+                f"({n} origens; presença, formato e unicidade entre os h conferidos)")
         for h in horizontes:
             t0 = time.time()
             base = montar_base(y, exog, h)
