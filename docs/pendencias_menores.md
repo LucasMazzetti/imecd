@@ -39,3 +39,27 @@ decisões do `docs/diario_decisoes.md`.
    assert conta 130 linhas no total. A inspeção direta do revisor confirmou 13 linhas em cada um dos 10 grupos do
    CSV. (`tests/test_extensao_dec026.py:362`)
    — **Status:** Pendente (não bloqueante)
+
+## Pedido EXT-0 — confronto descritivo da prospectiva de nov/2026 (DEC-027 b)
+
+- **Data do registro:** 2026-12-12
+- **Escopo:** Pedido EXT-0 — `scripts/ext_confronto_nov2026.py`, `tests/test_ext_confronto_nov2026.py` e o ajuste em
+  `tests/test_prospectiva_2026.py`
+- **Branch de origem / estado:** `ext-0-prospectiva-nov2026` (incorporada em `main`)
+- **Commit revisado:** `82213ffd05d9738877f130d34ce11d43798a0011` (2026-12-12 12:16:17 -0300)
+- **Revisor e veredito:** Codex — Rodada 1 de 2: APROVADO COM RESSALVAS (3 ressalvas não bloqueantes)
+- **Verificações informadas pelo revisor:** `94 passed` e `verificar_resultados.py` com `TUDO CONFERE`.
+
+### Ressalvas
+
+1. `ultimos_registros` recompõe o JSON (com `json.dumps`) para exibição, embora as docstrings da função e do seu
+   teste chamem a saída de "literal". (`scripts/ext_confronto_nov2026.py:84`; `tests/test_ext_confronto_nov2026.py:147`)
+   — **Status:** Pendente (não bloqueante)
+2. A docstring do módulo e a do teste associam a ausência de novembro/2026 a `data/raw_extensao/` como um todo,
+   enquanto o assert aplica esse limite só à extração original do Pedido 6 (a subpasta `nov2026/` contém 2026-11).
+   (`tests/test_prospectiva_2026.py:3` e `:92`)
+   — **Status:** Pendente (não bloqueante)
+3. A docstring do teste de inferência descreve uma garantia mais ampla do que a busca por três identificadores no
+   script; além disso, os testes conferem o CSV gravado e a recusa de sobrescrita, sem exercitar diretamente
+   `montar_confronto`. (`tests/test_ext_confronto_nov2026.py:191`)
+   — **Status:** Pendente (não bloqueante)

@@ -3,7 +3,52 @@
 **Versão:** 1.2 · **Data:** 07/12/2026 · **Repositório:** https://github.com/LucasMazzetti/imecd (público) · **Commit de referência:** `b311692` (main)
 **Autor:** Lucas Sanábio Mazzetti Ferreira — Ciências Econômicas, UFJF
 **Disciplina:** Introdução à Modelagem Econômica e Ciência de Dados (IMECD) — Prof. Dr. Paulo César Coimbra Lisbôa
+**Atualização de 12/12/2026 (FINAL-1):** Fase EXT concluída (EXT-0 a EXT-3); ver a seção "Atualização de 12/12/2026" logo abaixo.
 **Status:** núcleo técnico da Etapa 3 concluído e validado; v1.2 incorpora três revisões externas conferidas em 07/12; **sprint de entrega da Etapa 3 até quarta, 09/12/2026, 23:59**; extensão Focus/exógenas planejada para o artigo final (Semana 15, data a confirmar).
+
+---
+
+## Atualização de 12/12/2026 — fechamento da Fase EXT (Pedido FINAL-1)
+
+Registro documental, sem alteração de código, dados ou resultados. Cada número abaixo vem dos arquivos versionados no `main` em `82213ff` (linhas = linhas de dados do CSV, sem o cabeçalho; SHA-256 do arquivo). Nenhuma DEC anterior foi alterada.
+
+### Artefatos da Fase EXT
+
+| Pedido | Decisão | Artefato | Linhas | SHA-256 | Commit |
+|---|---|---|---|---|---|
+| EXT-1 (EXT-1a) | DEC-027 (a) | `results/predictions/ext_avaliacao_2026_jan_out.csv` | 700 | `479ebcc1…74f8` | `1d4662a` |
+| EXT-1 (EXT-1a) | DEC-027 (a) | `results/tables/ext_t01_avaliacao_2026_jan_out.csv` | 70 | `2742078d…8fb9` | `1d4662a` |
+| EXT-2 | DEC-029 | `data/processed/ext_exogenas_alinhadas.csv` | 252 | `73f6fc88…1904` | gravado em `8952534`; EXT-2 fechado em `7bdc6bd` (arquivo inalterado) |
+| EXT-3 | DEC-026, DEC-029, DEC-030 | `results/predictions/ext_previsoes.csv` | 18.720 | `daf05671…0029` | gravado em `3af5de1`; EXT-3 fechado em `2d6a971` (arquivos inalterados) |
+| EXT-3 | idem | `results/tables/ext_t02_metricas_dec026.csv` | 130 | `c6467f1e…d3e2` | idem |
+| EXT-3 | idem | `results/tables/ext_t03_dm_holm_dec026.csv` | 170 | `0f8797b1…bd7d` | idem |
+| EXT-0 | DEC-027 (b) | `results/tables/ext_t04_prospectiva_nov2026.csv` | 14 | `449f1de0…4c1a` | `82213ff` |
+
+- **EXT-1 — avaliação descritiva de jan–out/2026 (DEC-027 a):** 7 modelos congelados do P3 × 2 janelas × 5 h × 10 alvos; só medidas de erro, sem teste DM, sem Holm e sem veredito. Não mede o viés pseudo-fora-da-amostra (jan–set/2026 estavam no período de avaliação do V6 e todos esses meses saíram antes do desenho de 25/11).
+- **EXT-2 — exógenas da DEC-029:** os 5 brutos do V6 (extraídos em 2026-11-02) copiados sem alteração para `data/raw_exogenas/` com `SHA256SUMS.txt`; grade mensal de 252 meses (2005-01 a 2025-12, não são origens de previsão); corte no dia 14 de m(t)+1; nenhuma variável em nível; assert de disponibilidade por série.
+- **EXT-3 — pré-registro da DEC-030 (`88cf42b`) e rodada única da DEC-026:** teste de fumaça com 3 origens antes da rodada, sem mudança de especificação depois; G0 reusado de `e3_previsoes.csv` sem reexecução. Pela DEC-016, a família `extensao` (80 pares, Holm por janela, h e conjunto) tem 12 pares com veredito de superioridade, todos em h = 1 e h = 2; a família `extensao_secundaria` (90 pares, Holm por janela e h) tem 5, em h = 1 e h = 12; os demais 153 pares estão como "sem evidência de diferença" (detalhe em `ext_t03_dm_holm_dec026.csv`). Os resultados entram só na seção de extensão do artigo; o veredito principal do P3 (DEC-016) não muda.
+- **Alertas obrigatórios da EXT-3 (repetidos em toda menção aos resultados):**
+  1. **Em h = 1, o Focus coletado até o dia 14 de m(t)+1 é quase um *nowcast*** do mês-alvo: vantagem em h = 1 de modelos com Focus, ou do próprio Focus, não vale como previsão pura.
+  2. **IBC-Br e EPU estão na safra única revisada de 2026-11-02**, sem vintages (limitação declarada, DEC-026 item 7).
+- **EXT-0 — confronto puramente descritivo da prospectiva congelada de nov/2026 (DEC-027 b):** 7 modelos do P3 × 2 janelas, h = 1, origem 2026-10, alvo 2026-11; observado de 0,36 (% ao mês) na extração nova `data/raw_extensao/nov2026/` (SIDRA 1737, v. 63, com SHA-256); um único mês, sem inferência, sem DM, sem Holm e sem ordenação dos modelos. Anterioridade provada pelo `git log`: `e3_prospectiva_2026.csv` foi gravado num único commit, `946c81c` (2026-12-09), sem alteração depois. **G1 e G2 ficam fora**, como limitação declarada, porque não foram congelados antes da divulgação. A data de divulgação de 2026-12-11 no calendário oficial do IBGE continua **NÃO VERIFICADO** até a conferência de fontes do FINAL-3.
+
+### Escopo do que resta
+
+- **IC de 95% de ΔMSE (precisão do resultado nulo): robustez futura, fora do escopo** do artigo final. Não há DEC registrada nem resultado.
+- **Painel web (`docs/`): layout congelado.** Só `docs/dados.js` continua sincronizado com o diário (DECs até DEC-030) por `scripts/exportar_painel.py`; `docs/index.html`, CSS, JS e as 6 figuras de `docs/figuras/` não mudam. Os resultados da Fase EXT entram no artigo e nos slides como **figuras estáticas** (`ext_f0X`), não no painel.
+
+### Sequência aprovada da Fase FINAL
+
+**Regra geral da Fase FINAL:** uma branch por Pedido, cada uma com revisão independente do Codex e suíte completa antes do merge; se o prazo apertar, apenas `FINAL-4` pode correr em paralelo com `FINAL-3` (nenhuma outra etapa muda de ordem).
+
+| Passo | Conteúdo |
+|---|---|
+| FINAL-1 | Fechamento documental da Fase EXT (`docs/ESPECIFICACAO_IMECD.md`, `docs/pendencias_menores.md` e conferência/sincronização de `docs/dados.js`) |
+| FINAL-2 | Figuras estáticas da extensão, no padrão `ext_f0X`, lendo apenas os CSVs já existentes (sem criar números novos): (a) razão RMSE `ARX / AR-sazonal (G0)` por horizonte `h`, com o numerador indicado explicitamente no título; (b) `Focus` vs. `arx`/`ridge(G2)` por horizonte `h`; (c) erros do confronto descritivo de nov/2026 na ordem fixa dos modelos do P3 |
+| FINAL-3 | Artigo final: o Claude Code monta a estrutura, as tabelas e as figuras; o texto é autoral do Lucas; incluir a tabela de declaração de IA; fechar com a revisão de fontes pelo Claude do projeto (incluindo a conferência da data do calendário oficial do IBGE para nov/2026) e zero `NÃO VERIFICADO` |
+| FINAL-4 | Notebook do autor com o RMSE calculado à mão (único passo que pode correr em paralelo com o FINAL-3, se o prazo apertar) |
+| FINAL-5 | Roteiro e slides do seminário com menos de 10 minutos, mais 2 ensaios cronometrados registrados |
+| FINAL-6 | `conferir_encerramento.py` com 8 de 8 e a tag `v1.0-final` |
 
 ---
 
@@ -41,6 +86,7 @@ Motivo: duas revisões externas do dossiê (07/12) e uma terceira auditoria; cad
 
 (Estrutura igual à v1.1; seções 4, 5.2, 6, 7, 9, 10.1, 11, 12, 13, 14, 15.2, 16 e Apêndices D e F atualizadas.)
 
+- Atualização de 12/12/2026 — fechamento da Fase EXT (Pedido FINAL-1)
 0. Como usar este documento
 1. Visão geral (o que é, pergunta, princípios, o que NÃO é, glossário)
 2. A disciplina: avaliações, critérios e retornos do professor
@@ -204,6 +250,9 @@ Plano de curso: https://pccoimbra.weebly.com/plano-de-curso---python-dados-ml-e-
 | 03/12/2026 | Retorno do professor sobre a Etapa 2 (seção 2.5); revisão do plano |
 | 05/12/2026 | Especificação v1.0; prazo da Etapa 3 conhecido (09/12) |
 | 06/12/2026 | Repositório renomeado para `LucasMazzetti/imecd`; commit `b311692` (especificação v1.0, `CLAUDE.md`, `AGENTS.md`); conflito de numeração das DECs identificado e resolvido nesta v1.1 |
+| 09/12/2026 | Pedido 6: previsão prospectiva de nov/2026 congelada (`946c81c`, DEC-027 b e DEC-028); EXT-1a: avaliação descritiva de jan–out/2026 (`1d4662a`) |
+| 10/12/2026 | EXT-2: DEC-029 e exógenas alinhadas (`8952534`, `7bdc6bd`); EXT-3: pré-registro da DEC-030 (`88cf42b`) |
+| 12/12/2026 | EXT-3: rodada única da DEC-026 (`3af5de1`, correção `2d6a971`); EXT-0: confronto descritivo de nov/2026 (`82213ff`); FINAL-1: fechamento documental da Fase EXT |
 
 ---
 
@@ -224,7 +273,9 @@ Plano de curso: https://pccoimbra.weebly.com/plano-de-curso---python-dados-ml-e-
 | Discussão/medida do viés pseudo-fora-da-amostra | parcial (citado como limitação) | — | — | — |
 | Painel "Observatório de Inflação e Renda" (11 seções, modo seminário) | ✅ | ✅ | ✅ (Codex, com 1 ressalva) | — |
 | Repositório GitHub (público) | ✅ | — | ✅ (main = origin/main, `b311692`) | — |
-| Extensão Focus/exógenas | **não** (código no V6 arquivado) | — | — | — |
+| Extensão Focus/exógenas (DEC-026, 029, 030) | ✅ | ✅ (rodada única, `3af5de1`) | ✅ (Codex, 2 rodadas; `2d6a971`) | artigo final (com os 2 alertas) |
+| Avaliação adicional jan–out/2026 (DEC-027 a) | ✅ | ✅ (`1d4662a`) | ✅ | artigo final (descritiva) |
+| Confronto da prospectiva de nov/2026 (DEC-027 b) | ✅ | ✅ (`82213ff`) | ✅ (Codex, com 3 ressalvas) | artigo final (descritivo) |
 
 **Repositório:** pasta local `C:\projetos\imecd\imecd-previsao-ipca` (o nome da pasta local não muda com o renome no GitHub) · GitHub **https://github.com/LucasMazzetti/imecd** (público; main em `b311692`; o remote local já aponta para esse endereço). Os endereços antigos (`joelCruel77/imecd-previsao-ipca`, `LucasMazzetti/imecd-previsao-ipca`) não devem ser usados no artigo nem no formulário.
 **Verificação:** `verificar_resultados.py` → TUDO CONFERE; suíte com cerca de 595 testes; reprodução documentada no repositório em Python 3.15.0 (3.13: o repositório registra NÃO VERIFICADO; a auditoria do Codex de 28/11 citada na v1.1 não tem log no repositório).
@@ -300,7 +351,8 @@ C:\projetos\imecd\
 ├── imecd-previsao-ipca\            ← projeto ativo (git; branch main)
 │   ├── README.md, LICENSE, requirements.txt, ambiente_testado.md, .gitattributes, .gitignore
 │   ├── data\raw\                   ← extração congelada SIDRA 1737 + metadados + SHA256SUMS.txt (somente leitura)
-│   ├── data\raw_extensao\          ← (planejado) IPCA 2026, Focus, exógenas, cada uma com SHA-256
+│   ├── data\raw_extensao\          ← IPCA até 2026-10 (Pedido 6) e subpasta nov2026\ (até 2026-11, EXT-0), com SHA-256
+│   ├── data\raw_exogenas\          ← 5 brutos do V6 + metadados + SHA256SUMS.txt (DEC-029); data\processed\ = exógenas alinhadas
 │   ├── src\imecd\                  ← dados, atributos, protocolo, benchmarks, econometria, ml, inferencia, avaliacao, figuras
 │   ├── scripts\                    ← rodar_etapa3.py, gerar_tabelas_figuras.py, exportar_painel.py, paginar_artigo.py,
 │   │                                  gerar_seminario.py, conferir_encerramento.py, conferir_revisao_pares.py, montar_tabelas_rascunho.py
@@ -402,8 +454,8 @@ Só bloqueia merge: (a) número diferente dos CSVs; (b) violação de DEC; (c) a
 | 10 | Tabela Focus com uma origem real (dados novos com SHA-256) | Revisão externa | Etapa 3 **só se** Pedidos 2–4 prontos na terça | Tabela com fonte de cada valor |
 | 11 | **DEC-027 (b): previsão prospectiva de nov/2026** congelada antes da divulgação | Terceira auditoria | **Quinta, 10/12** | Commit com data anterior à divulgação |
 | 12 | DEC-026 (extensão com ARX) e DEC-027 (a) | Professor (pedidos 3 e 5) | Artigo final | Família "extensão" com veredito DEC-016; tabela descritiva 2026 |
-| 13 | Precisão do nulo (IC de ΔMSE) e AR direto | Revisões | Artigo final | DEC registrada antes de rodar |
-| 14 | Painel mínimo (legendas, resultados novos via `exportar_painel.py`; `docs/dados.js` pode ser regenerado) | Lucas | Artigo final | Revisão do Codex |
+| 13 | Precisão do nulo (IC de ΔMSE) e AR direto | Revisões | **12/12: IC de 95% de ΔMSE = robustez futura, fora do escopo** (sem DEC); AR direto: só a referência descritiva `ar_sazonal_direto` da DEC-030, fora dos testes | DEC registrada antes de rodar, se um dia for feito |
+| 14 | Painel mínimo (legendas, resultados novos via `exportar_painel.py`; `docs/dados.js` pode ser regenerado) | Lucas | **12/12: layout congelado**; só `docs/dados.js` sincronizado com as DECs (até DEC-030); resultados da EXT só no artigo e nos slides, como figuras estáticas `ext_f0X` | Revisão do Codex |
 
 ### 11.2 Canceladas ou congeladas (com motivo)
 
@@ -435,10 +487,12 @@ Só bloqueia merge: (a) número diferente dos CSVs; (b) violação de DEC; (c) a
 
 DEC-026 e DEC-027 registradas → conferir cobertura do Focus por h → portar a ingestão do V6 → extrações novas com SHA-256 → assert de disponibilidade por série → testar h = 1 → rodar G0/G1/G2 com ARX-sazonal, Ridge, LASSO e RF → revisão → merge. Ordem de corte se apertar: exógenas do G2 (fica só o Focus).
 **Pronto:** tabelas da família "extensão" com veredito DEC-016 e seção própria no artigo.
+**Status (12/12/2026): concluída** — EXT-1 (`1d4662a`), EXT-2 (`7bdc6bd`), EXT-3 (`2d6a971`) e EXT-0 (`82213ff`); detalhes na seção "Atualização de 12/12/2026".
 
 ### Fase FINAL — Artigo, seminário, release
 
 Artigo final (extensão, avaliação adicional 2026, precisão do nulo, AR direto se registrados; resposta à revisão por pares) → slides e 2 ensaios < 10 min → `conferir_encerramento.py` 8 de 8 → tag `v1.0-final` → entrega e seminário (datas a confirmar).
+**Sequência aprovada (12/12/2026):** FINAL-1 a FINAL-6, nessa ordem; o FINAL-4 pode correr em paralelo com o FINAL-3 se o prazo apertar. Uma branch por Pedido, cada uma com revisão independente do Codex e suíte completa antes do merge; só o FINAL-4 pode mudar de ordem (em paralelo com o FINAL-3). FINAL-1 = fechamento documental da Fase EXT; FINAL-2 = figuras estáticas `ext_f0X`; FINAL-3 = artigo final (texto autoral do Lucas, tabela de declaração de IA, revisão de fontes pelo Claude do projeto e zero `NÃO VERIFICADO`); FINAL-4 = notebook do autor com o RMSE à mão; FINAL-5 = roteiro, slides (< 10 min) e 2 ensaios cronometrados; FINAL-6 = `conferir_encerramento.py` 8 de 8 e tag `v1.0-final`. Detalhe na seção "Atualização de 12/12/2026". A precisão do nulo (IC de ΔMSE) ficou fora do escopo (robustez futura).
 
 ---
 
@@ -515,7 +569,7 @@ Artigo final (extensão, avaliação adicional 2026, precisão do nulo, AR diret
 
 **Filtro para ideias novas** (só entra se passar nas cinco): (1) responde à pergunta ou a um pedido do professor; (2) pode ser registrada antes de ver o resultado; (3) cabe no prazo com 3 dias de folga; (4) o ganho compensa o risco de vazamento e de comparações; (5) tem seção clara no artigo.
 
-**Registráveis para o artigo final:** precisão do resultado nulo (IC de ΔMSE com a variância HAC do DM-HLN; razão de RMSE só com método delta ou *block bootstrap* definido antes); AR direto (direta × iterada); previsões prospectivas para meses além de nov/2026, se a data do artigo final permitir.
+**Registráveis para o artigo final:** (12/12/2026: o IC de 95% de ΔMSE passou a robustez futura, fora do escopo) precisão do resultado nulo (IC de ΔMSE com a variância HAC do DM-HLN; razão de RMSE só com método delta ou *block bootstrap* definido antes); AR direto (direta × iterada); previsões prospectivas para meses além de nov/2026, se a data do artigo final permitir.
 
 **Lista:** território e renda com pesos do Ipea (sem DEC); robô de notícias para expectativas; ElasticNet; combinação de previsões; boosting; treino desde 2000; gráficos com zoom; publicação do painel no GitHub Pages com GitHub Actions; avaliação com vintages reais; usar o Atara para rodar tarefas do IMECD (depois da 1.0).
 
