@@ -6,10 +6,15 @@ As três figuras só leem CSVs já gravados; nada é reestimado e nenhum número
   (coluna ``RMSE_rel_ar`` de ``ext_t02_metricas_dec026.csv``), com marcador cheio nos pares com
   veredito pela DEC-016 em ``ext_t03_dm_holm_dec026.csv`` (família ``extensao``);
 * ``ext_f02`` — RMSE (p.p.) do Focus puro, do ``arx(G2)`` e do ``ridge(G2)`` por horizonte
-  (coluna ``RMSE`` de ``ext_t02``), com marcador cheio nos pares com o Focus que têm veredito pela
-  DEC-016 em ``ext_t03`` (família ``extensao_secundaria``);
+  (coluna ``RMSE`` de ``ext_t02``), com marcador cheio só nos pontos de ``arx(G2)``/``ridge(G2)`` cujo
+  par com o Focus tem veredito pela DEC-016 em ``ext_t03`` (família ``extensao_secundaria``); o Focus,
+  série de referência, usa sempre quadrado vazado;
 * ``ext_f03`` — erro (observado − previsto, p.p.) do confronto descritivo de nov/2026
   (``ext_t04_prospectiva_nov2026.csv``), na ordem fixa dos 7 modelos do P3.
+
+Pela DEC-016, quando RMSE e MAE apontam em direções opostas, as duas métricas são relatadas: as notas de
+``ext_f01`` e ``ext_f02`` listam esses pares (RMSE e MAE de ``ext_t02``; razões e p de Holm de
+``ext_t03``). A nota da ``ext_f02`` informa a amplitude dos pares com veredito (diferença e razão de RMSE).
 
 Os dois alertas obrigatórios da EXT-3 vão nas notas de ``ext_f01`` e ``ext_f02``: (i) em h = 1 o
 Focus coletado até o dia 14 de m(t)+1 é quase *nowcast*; (ii) IBC-Br e EPU (só em G2) estão na safra
@@ -40,6 +45,7 @@ import matplotlib  # noqa: E402
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
 
 from imecd.avaliacao import MODELOS_P3  # noqa: E402
 from imecd.figuras import (  # noqa: E402
@@ -88,6 +94,11 @@ ALERTA_II = ("Alerta (ii): em G2, IBC-Br e EPU estão na safra única revisada d
              "(limitação declarada, DEC-026 item 7).")
 REGRA_DEC016 = ("Marcador cheio: par com veredito pela DEC-016 (razão RMSE < 1 a favor de um dos dois modelos e "
                 "p de Holm < 0,05); vazio: sem evidência de diferença.")
+REGRA_F02 = ("Focus puro: série de referência, sempre com quadrado vazado (□), sem veredito próprio. Marcador "
+             "cheio (● ARX, ▲ Ridge) só nos pontos de ARX (G2) e Ridge (G2) cujo par com o Focus tem veredito "
+             "pela DEC-016 (razão RMSE < 1 a favor de um dos dois modelos e p de Holm < 0,05); vazado: sem "
+             "evidência de diferença.")
+COR_LEGENDA_VEREDITO = "#55554f"
 FONTE_EXT = ("Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737), do BCB (Focus e SGS) e do "
              "índice EPU de Baker, Bloom e Davis; ext_t02 e ext_t03 (DEC-026, DEC-029 e DEC-030).")
 FONTE_F03 = "Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737); ext_t04 (DEC-027 b)."
@@ -104,9 +115,9 @@ def carregar_tabelas(raiz: Path = RAIZ) -> dict[str, pd.DataFrame]:
     t02 = pd.read_csv(raiz / ARQ_T02)
     t03 = pd.read_csv(raiz / ARQ_T03)
     t04 = pd.read_csv(raiz / ARQ_T04, dtype={"origem": str, "mes_alvo": str})
-    assert {"janela", "h", "conjunto", "modelo", "RMSE", "RMSE_rel_ar"} <= set(t02.columns)
+    assert {"janela", "h", "conjunto", "modelo", "RMSE", "MAE", "RMSE_rel_ar", "MAE_rel_ar"} <= set(t02.columns)
     assert {"familia", "janela", "h", "modelo_A", "conjunto_A", "modelo_B", "conjunto_B", "razao_rmse",
-            "p_holm", "veredito"} <= set(t03.columns)
+            "razao_mae", "mae_rmse_divergem", "p_holm", "veredito"} <= set(t03.columns)
     assert {"janela", "modelo", "horizonte", "origem", "mes_alvo", "ipca_observado", "ipca_previsto",
             "erro"} <= set(t04.columns)
     return {"t02": t02, "t03": t03, "t04": t04}
@@ -123,13 +134,18 @@ def dados_f01(t02: pd.DataFrame, t03: pd.DataFrame) -> pd.DataFrame:
     """Dados da ``ext_f01``: razão RMSE ARX / AR-sazonal (G0) por (janela, conjunto, h).
 
     ``razao_rmse`` é a coluna ``RMSE_rel_ar`` do ``arx`` em ``ext_t02`` (já relativa ao AR-sazonal G0);
-    ``veredito`` vem do par ``arx(Gk)`` × ``ar_sazonal(G0)`` da família ``extensao`` em ``ext_t03``.
-    Confere que as duas tabelas trazem a mesma razão (diferença < 1e-12).
+    ``razao_mae``, ``p_holm`` e ``veredito`` vêm do par ``arx(Gk)`` × ``ar_sazonal(G0)`` da família
+    ``extensao`` em ``ext_t03``; ``RMSE``/``MAE`` do ARX e da referência vêm de ``ext_t02``.
+    ``divergem`` marca os pares em que razão RMSE e razão MAE apontam em direções opostas.
+    Confere que as duas tabelas trazem as mesmas razões (diferença < 1e-12) e que ``divergem`` coincide
+    com a coluna ``mae_rmse_divergem`` de ``ext_t03``.
     """
     linhas = []
     for janela in JANELAS:
-        for conjunto in CONJUNTOS_F01:
-            for h in HORIZONTES:
+        for h in HORIZONTES:
+            ref = _uma_linha(t02[(t02["janela"] == janela) & (t02["h"] == h) & (t02["conjunto"] == "G0")
+                                 & (t02["modelo"] == "ar_sazonal")], f"t02 ar_sazonal G0 {janela} h={h}")
+            for conjunto in CONJUNTOS_F01:
                 m = _uma_linha(t02[(t02["janela"] == janela) & (t02["h"] == h) & (t02["conjunto"] == conjunto)
                                    & (t02["modelo"] == "arx")], f"t02 arx {janela} {conjunto} h={h}")
                 p = _uma_linha(t03[(t03["familia"] == "extensao") & (t03["janela"] == janela) & (t03["h"] == h)
@@ -137,39 +153,53 @@ def dados_f01(t02: pd.DataFrame, t03: pd.DataFrame) -> pd.DataFrame:
                                    & (t03["modelo_B"] == "ar_sazonal") & (t03["conjunto_B"] == "G0")],
                                f"t03 arx×ar_sazonal {janela} {conjunto} h={h}")
                 assert abs(float(m["RMSE_rel_ar"]) - float(p["razao_rmse"])) < 1e-12
-                linhas.append({"janela": janela, "conjunto": conjunto, "h": h,
-                               "razao_rmse": float(m["RMSE_rel_ar"]), "p_holm": float(p["p_holm"]),
-                               "veredito": p["veredito"], "com_veredito": p["veredito"] != SEM_DIFERENCA})
+                assert abs(float(m["MAE_rel_ar"]) - float(p["razao_mae"])) < 1e-12
+                razao_rmse, razao_mae = float(p["razao_rmse"]), float(p["razao_mae"])
+                divergem = (razao_rmse - 1.0) * (razao_mae - 1.0) < 0
+                assert divergem == bool(p["mae_rmse_divergem"]), f"divergência RMSE/MAE {janela} {conjunto} h={h}"
+                linhas.append({"janela": janela, "conjunto": conjunto, "h": h, "razao_rmse": razao_rmse,
+                               "razao_mae": razao_mae, "RMSE": float(m["RMSE"]), "MAE": float(m["MAE"]),
+                               "RMSE_ref": float(ref["RMSE"]), "MAE_ref": float(ref["MAE"]),
+                               "p_holm": float(p["p_holm"]), "veredito": p["veredito"],
+                               "com_veredito": p["veredito"] != SEM_DIFERENCA, "divergem": divergem})
     return pd.DataFrame(linhas)
 
 
 def dados_f02(t02: pd.DataFrame, t03: pd.DataFrame) -> pd.DataFrame:
     """Dados da ``ext_f02``: RMSE (p.p.) do Focus puro, do ``arx(G2)`` e do ``ridge(G2)`` por (janela, h).
 
-    ``RMSE`` vem de ``ext_t02``. Para ``arx(G2)`` e ``ridge(G2)``, ``veredito`` é o do par com o Focus
-    (família ``extensao_secundaria`` em ``ext_t03``); a linha do Focus fica sem veredito próprio.
-    Confere que a razão RMSE de ``ext_t03`` é a razão dos RMSE de ``ext_t02`` (diferença < 1e-12).
+    ``RMSE`` e ``MAE`` vêm de ``ext_t02``. Para ``arx(G2)`` e ``ridge(G2)``, ``razao_rmse``, ``razao_mae``,
+    ``p_holm`` e ``veredito`` são os do par com o Focus (família ``extensao_secundaria`` em ``ext_t03``);
+    a linha do Focus fica sem veredito próprio. ``divergem`` marca os pares em que razão RMSE e razão MAE
+    apontam em direções opostas. Confere que as razões de ``ext_t03`` são as razões de ``ext_t02``
+    (diferença < 1e-12) e que ``divergem`` coincide com ``mae_rmse_divergem`` de ``ext_t03``.
     """
     linhas = []
     for janela in JANELAS:
         for h in HORIZONTES:
-            rmse = {}
+            rmse, mae = {}, {}
             for modelo, conjunto in SERIES_F02:
                 m = _uma_linha(t02[(t02["janela"] == janela) & (t02["h"] == h) & (t02["conjunto"] == conjunto)
                                    & (t02["modelo"] == modelo)], f"t02 {modelo} {conjunto} {janela} h={h}")
-                rmse[modelo] = float(m["RMSE"])
+                rmse[modelo], mae[modelo] = float(m["RMSE"]), float(m["MAE"])
             for modelo, conjunto in SERIES_F02:
-                veredito, p_holm = "", np.nan
+                veredito, p_holm, razao_rmse, razao_mae, divergem = "", np.nan, np.nan, np.nan, False
                 if modelo != "focus":
                     p = _uma_linha(t03[(t03["familia"] == "extensao_secundaria") & (t03["janela"] == janela)
                                        & (t03["h"] == h) & (t03["modelo_A"] == modelo)
                                        & (t03["conjunto_A"] == conjunto) & (t03["modelo_B"] == "focus")],
                                    f"t03 {modelo}×focus {janela} h={h}")
-                    assert abs(rmse[modelo] / rmse["focus"] - float(p["razao_rmse"])) < 1e-12
+                    razao_rmse, razao_mae = float(p["razao_rmse"]), float(p["razao_mae"])
+                    assert abs(rmse[modelo] / rmse["focus"] - razao_rmse) < 1e-12
+                    assert abs(mae[modelo] / mae["focus"] - razao_mae) < 1e-12
+                    divergem = (razao_rmse - 1.0) * (razao_mae - 1.0) < 0
+                    assert divergem == bool(p["mae_rmse_divergem"]), f"divergência RMSE/MAE {janela} {modelo} h={h}"
                     veredito, p_holm = p["veredito"], float(p["p_holm"])
                 linhas.append({"janela": janela, "h": h, "modelo": modelo, "conjunto": conjunto,
-                               "RMSE": rmse[modelo], "p_holm": p_holm, "veredito": veredito,
-                               "com_veredito": bool(veredito) and veredito != SEM_DIFERENCA})
+                               "RMSE": rmse[modelo], "MAE": mae[modelo], "RMSE_ref": rmse["focus"],
+                               "MAE_ref": mae["focus"], "razao_rmse": razao_rmse, "razao_mae": razao_mae,
+                               "p_holm": p_holm, "veredito": veredito,
+                               "com_veredito": bool(veredito) and veredito != SEM_DIFERENCA, "divergem": divergem})
     return pd.DataFrame(linhas)
 
 
@@ -193,10 +223,65 @@ def dados_f03(t04: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(linhas)
 
 
+# ============================================================================ textos das notas
+def _p_holm(p: float) -> str:
+    """Formata o p de Holm com 3 casas e vírgula; valores abaixo de 0,001 viram ``< 0,001``."""
+    return "< 0,001" if p < 0.001 else _decimal(p, 3)
+
+
+def nota_divergencias(dados: pd.DataFrame, rotulo_par, rotulo_ref: str) -> str:
+    """Relato DEC-016 dos pares exibidos em que razão RMSE e razão MAE apontam em direções opostas.
+
+    ``dados`` vem de ``dados_f01`` ou ``dados_f02`` (colunas ``divergem``, ``RMSE``, ``MAE``, ``RMSE_ref``,
+    ``MAE_ref``, ``razao_rmse``, ``razao_mae`` e ``p_holm``); ``rotulo_par(linha)`` dá o nome do modelo
+    do par e ``rotulo_ref`` o da referência. Sem pares divergentes, diz isso explicitamente.
+    """
+    d = dados[dados["divergem"].astype(bool)]
+    if d.empty:
+        return "RMSE e MAE apontam na mesma direção em todos os pares exibidos."
+    itens = []
+    for _, r in d.iterrows():
+        itens.append(
+            f"{rotulo_par(r)} × {rotulo_ref}, {NOMES_JANELAS[r['janela']].lower()}, h = {int(r['h'])}: "
+            f"RMSE {_decimal(r['RMSE'], 3)} × {_decimal(r['RMSE_ref'], 3)} p.p. (razão RMSE "
+            f"{_decimal(r['razao_rmse'], 3)}); MAE {_decimal(r['MAE'], 3)} × {_decimal(r['MAE_ref'], 3)} p.p. "
+            f"(razão MAE {_decimal(r['razao_mae'], 3)}); p de Holm {_p_holm(r['p_holm'])}"
+            + ("" if r["com_veredito"] else ", sem evidência de diferença"))
+    return ("RMSE e MAE em direções opostas (pela DEC-016, as duas métricas são relatadas): "
+            + "; ".join(itens) + ".")
+
+
+def nota_vereditos_f02(dados: pd.DataFrame) -> str:
+    """Amplitude dos pares da ``ext_f02`` com veredito pela DEC-016: RMSE, diferença e razão de RMSE de cada par.
+
+    A diferença é ``RMSE do modelo − RMSE do Focus`` (p.p.), calculada a partir de ``ext_t02``; a razão é a
+    de ``ext_t03``. Sem pares com veredito, diz isso explicitamente.
+    """
+    d = dados[dados["com_veredito"].astype(bool)]
+    if d.empty:
+        return "Nenhum par com o Focus tem veredito pela DEC-016."
+    itens, difs = [], []
+    for _, r in d.iterrows():
+        dif = r["RMSE"] - r["RMSE_ref"]
+        difs.append(abs(dif))
+        lado = "o Focus com RMSE menor" if r["razao_rmse"] > 1 else f"{ROTULOS_F02[r['modelo']]} com RMSE menor"
+        itens.append(f"{ROTULOS_F02[r['modelo']]}, {NOMES_JANELAS[r['janela']].lower()}, h = {int(r['h'])} "
+                     f"({lado}): RMSE {_decimal(r['RMSE'], 3)} × {_decimal(r['RMSE_ref'], 3)} p.p., diferença "
+                     f"{_decimal(abs(dif), 3)} p.p., razão RMSE {_decimal(r['razao_rmse'])}, p de Holm "
+                     f"{_p_holm(r['p_holm'])}")
+    return (f"Pares com veredito pela DEC-016 ({len(d)}): " + "; ".join(itens)
+            + f". Amplitude da diferença de RMSE: {_decimal(min(difs), 3)} a {_decimal(max(difs), 3)} p.p. "
+              "Todos envolvem G2 (alerta ii).")
+
+
 # ============================================================================ figuras
 def _nota(fig, *paragrafos: str) -> None:
-    """Escreve a nota de rodapé (um parágrafo por linha lógica, quebrado em ``LARGURA_NOTA`` caracteres)."""
-    texto = "\n".join(textwrap.fill(p, LARGURA_NOTA) for p in paragrafos)
+    """Escreve a nota de rodapé (um parágrafo por linha lógica, quebrado em ``LARGURA_NOTA`` caracteres).
+
+    As quebras ocorrem só em espaços (nunca em hífens, para não partir datas como 2026-11-02).
+    """
+    texto = "\n".join(textwrap.fill(p, LARGURA_NOTA, break_on_hyphens=False, break_long_words=False)
+                      for p in paragrafos)
     fig.text(0.0, 0.0, texto, fontsize=5.6, color=COR_TEXTO_SECUNDARIO, ha="left", va="top")
 
 
@@ -241,15 +326,19 @@ def figura_f01(dados: pd.DataFrame):
                    handlelength=2.2, columnspacing=1.0)
         fig.tight_layout(rect=(0, 0.08, 1, 0.97))
         _nota(fig, FONTE_EXT + " Família extensao: Holm por (janela, h, conjunto); alvos de 2014-01 a 2025-12.",
-              REGRA_DEC016, ALERTA_I, ALERTA_II)
+              REGRA_DEC016,
+              nota_divergencias(dados, lambda r: f"ARX ({r['conjunto']})", "AR-sazonal (G0)"),
+              ALERTA_I, ALERTA_II)
     return fig
 
 
 def figura_f02(dados: pd.DataFrame):
     """``ext_f02``: RMSE (p.p.) do Focus puro, do ``arx(G2)`` e do ``ridge(G2)`` por horizonte, um painel por janela.
 
-    Marcador cheio em ``arx(G2)``/``ridge(G2)`` quando o par com o Focus tem veredito pela DEC-016
-    (família ``extensao_secundaria``). Cada linha leva o ``gid`` ``"rmse|<janela>|<modelo>"``.
+    O Focus (série de referência) usa sempre quadrado vazado (``gid`` ``"focus|<janela>"``). Marcador
+    cheio só em ``arx(G2)``/``ridge(G2)`` quando o par com o Focus tem veredito pela DEC-016 (família
+    ``extensao_secundaria``); vazado nos demais. Cada linha leva o ``gid`` ``"rmse|<janela>|<modelo>"``.
+    A legenda mostra os símbolos (Focus □ vazado; ● ARX/▲ Ridge cheios = veredito).
     """
     with plt.rc_context(ESTILO_RC):
         fig, eixos = plt.subplots(1, 2, figsize=(LARGURA_POL, 2.75), sharey=True)
@@ -259,24 +348,33 @@ def figura_f02(dados: pd.DataFrame):
                 g = dados[(dados["janela"] == janela) & (dados["modelo"] == modelo)].sort_values("h")
                 x = [pos[h] for h in g["h"]]
                 ax.plot(x, g["RMSE"], color=CORES_F02[modelo], ls=ESTILOS_F02[modelo], lw=1.1,
-                        label=ROTULOS_F02[modelo], gid=f"rmse|{janela}|{modelo}")
+                        gid=f"rmse|{janela}|{modelo}")
                 if modelo == "focus":
-                    ax.plot(x, g["RMSE"], ls="none", marker=MARCADORES_F02[modelo], ms=3.4,
-                            color=CORES_F02[modelo], gid=f"focus|{janela}")
+                    ax.plot(x, g["RMSE"], ls="none", marker=MARCADORES_F02[modelo], ms=4.0, mew=1.0,
+                            color=CORES_F02[modelo], mfc="white", gid=f"focus|{janela}")
                 else:
                     _marcadores(ax, x, g["RMSE"], g["com_veredito"], CORES_F02[modelo], MARCADORES_F02[modelo],
                                 f"{janela}|{modelo}")
             ax.set_title(NOMES_JANELAS[janela], loc="left")
         eixos[0].set_ylabel("RMSE (p.p.)")
         fig.suptitle(TITULO_F02, fontsize=7.5, fontweight="bold", x=0.0, ha="left")
-        handles, rotulos = eixos[0].get_legend_handles_labels()
-        fig.legend(handles, rotulos, loc="lower center", ncol=3, bbox_to_anchor=(0.5, 0.0),
+        handles = [
+            Line2D([], [], color=CORES_F02["focus"], ls=ESTILOS_F02["focus"], marker="s", ms=4.0, mfc="white",
+                   label="Focus puro (referência, □ sempre vazado)"),
+            Line2D([], [], color=CORES_F02["arx"], ls=ESTILOS_F02["arx"], marker="o", ms=4.0, mfc="white",
+                   label="ARX (G2)"),
+            Line2D([], [], color=CORES_F02["ridge"], ls=ESTILOS_F02["ridge"], marker="^", ms=4.0, mfc="white",
+                   label="Ridge (G2)"),
+            Line2D([], [], color=COR_LEGENDA_VEREDITO, ls="none", marker="o", ms=4.0, mfc=COR_LEGENDA_VEREDITO,
+                   label="● / ▲ cheio: veredito DEC-016 no par com o Focus"),
+        ]
+        fig.legend(handles=handles, loc="lower center", ncol=2, bbox_to_anchor=(0.5, 0.0),
                    handlelength=2.2, columnspacing=1.0)
-        fig.tight_layout(rect=(0, 0.08, 1, 0.97))
+        fig.tight_layout(rect=(0, 0.12, 1, 0.97))
         _nota(fig, FONTE_EXT + " Família extensao_secundaria: Holm por (janela, h); pares ARX (G2) × Focus e "
                                "Ridge (G2) × Focus.",
-              REGRA_DEC016 + " Em h = 12, os pares com veredito (o Focus com RMSE menor) são de efeito pequeno e "
-                             "envolvem G2.",
+              REGRA_F02, nota_vereditos_f02(dados),
+              nota_divergencias(dados[dados["modelo"] != "focus"], lambda r: ROTULOS_F02[r["modelo"]], "Focus"),
               ALERTA_I, ALERTA_II)
     return fig
 

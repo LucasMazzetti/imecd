@@ -2,9 +2,11 @@
 
 Conferem: os 3 PNG em ``results/figures/`` (não vazios, 200 dpi, largura ≥ 905 px); os valores
 plotados contra ``ext_t02``, ``ext_t03`` e ``ext_t04`` (lidos de novo aqui, sem passar pelo script);
-o numerador explícito no título da ``ext_f01``; os dois alertas da EXT-3; a ordem fixa do P3 na
-``ext_f03``; a ausência de termos vedados no script, nos textos das figuras e neste arquivo; e que a
-geração numa raiz temporária não reestima nada (só lê os CSVs).
+o preenchimento dos marcadores (cheio só nos pares com veredito pela DEC-016; Focus sempre vazado na
+``ext_f02``); o numerador explícito no título da ``ext_f01``; o relato de RMSE e MAE nas notas quando as
+duas métricas divergem de direção (DEC-016); a amplitude dos vereditos da ``ext_f02`` sem adjetivo; os
+dois alertas da EXT-3; a ordem fixa do P3 na ``ext_f03``; a ausência de termos vedados no script, nos
+textos das figuras e neste arquivo; e que a geração numa raiz temporária não reestima nada.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import importlib.util
 import shutil
 from pathlib import Path
 
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -36,7 +39,8 @@ HS = [1, 2, 3, 6, 12]
 JANELAS = ["expansiva", "deslizante96"]
 SEM = "sem evidência de diferença"
 # Montados por concatenação para que os próprios termos não apareçam literalmente neste arquivo.
-TERMOS_VEDADOS = ["ven" + "ce", "melhor " + "modelo", "cau" + "sa", "cau" + "sal", "2026 mede o " + "viés"]
+TERMOS_VEDADOS = ["ven" + "ce", "melhor " + "modelo", "cau" + "sa", "cau" + "sal", "2026 mede o " + "viés",
+                  "dec-0" + "20"]
 TERMOS_VEDADOS_F03 = TERMOS_VEDADOS + ["su" + "pera", "melhor", "pior"]
 
 
@@ -79,6 +83,24 @@ def _linhas_por_gid(fig, prefixo: str) -> dict[str, object]:
             if ln.get_gid() and ln.get_gid().startswith(prefixo)}
 
 
+def _cheio(linha) -> bool:
+    """``True`` se o marcador da linha é preenchido com a própria cor (``False`` se vazado: branco ou ``none``)."""
+    face = linha.get_markerfacecolor()
+    if isinstance(face, str) and face.lower() == "none":
+        return False
+    return mcolors.to_rgba(face) == mcolors.to_rgba(linha.get_color())
+
+
+def _fmt(x: float, casas: int = 3) -> str:
+    """Número com vírgula decimal (formatação independente da do script)."""
+    return f"{x:.{casas}f}".replace(".", ",")
+
+
+def _nota_texto(fig) -> str:
+    """Nota de rodapé da figura numa linha só (quebras de linha viram espaço)."""
+    return " ".join(t.get_text() for t in fig.texts).replace("\n", " ")
+
+
 def _painel(fig, janela: str):
     """Eixo da figura cujo título é o nome da janela."""
     titulos = {"expansiva": "Janela expansiva", "deslizante96": "Janela deslizante (96 meses)"}
@@ -109,7 +131,8 @@ def test_nomes_seguem_o_padrao_ext_f0x(ext) -> None:
 
 # =========================================================================== ext_f01
 def test_f01_valores_batem_com_t02_e_t03(figuras, tabelas) -> None:
-    """Valores plotados = ``RMSE_rel_ar`` do ``arx`` em ``ext_t02``; marcadores cheios = pares com veredito em ``ext_t03``."""
+    """Valores plotados = ``RMSE_rel_ar`` do ``arx`` em ``ext_t02``; marcadores cheios exatamente nos pares com
+    veredito em ``ext_t03`` e vazados (branco) nos demais."""
     t02, t03 = tabelas["t02"], tabelas["t03"]
     linhas = _linhas_por_gid(figuras["ext_f01"], "razao|")
     assert len(linhas) == 4
@@ -124,8 +147,11 @@ def test_f01_valores_batem_com_t02_e_t03(figuras, tabelas) -> None:
                         & (t03["conjunto_A"] == conjunto) & (t03["modelo_B"] == "ar_sazonal")].set_index("h").loc[HS]
             np.testing.assert_allclose(pares["razao_rmse"].to_numpy(), esperado, rtol=0, atol=1e-12)
             hs_veredito = [i for i, h in enumerate(HS) if pares.loc[h, "veredito"] != SEM]
-            cheio = _linhas_por_gid(figuras["ext_f01"], f"veredito|{janela}|{conjunto}")
-            assert list(cheio[f"veredito|{janela}|{conjunto}"].get_xdata()) == hs_veredito
+            cheio = _linhas_por_gid(figuras["ext_f01"], f"veredito|{janela}|{conjunto}")[f"veredito|{janela}|{conjunto}"]
+            vazio = _linhas_por_gid(figuras["ext_f01"], f"sem|{janela}|{conjunto}")[f"sem|{janela}|{conjunto}"]
+            assert list(cheio.get_xdata()) == hs_veredito
+            assert sorted([*cheio.get_xdata(), *vazio.get_xdata()]) == list(range(5))
+            assert _cheio(cheio) and not _cheio(vazio)
 
 
 def test_f01_titulo_numerador_e_referencia(figuras, ext) -> None:
@@ -149,7 +175,8 @@ def test_alertas_obrigatorios_da_ext3(figuras, ext, chave: str) -> None:
 
 # =========================================================================== ext_f02
 def test_f02_valores_batem_com_t02_e_t03(figuras, tabelas) -> None:
-    """RMSE plotado = ``RMSE`` de ``ext_t02`` (Focus, arx G2, ridge G2); vereditos = pares com o Focus em ``ext_t03``."""
+    """RMSE plotado = ``RMSE`` de ``ext_t02`` (Focus, arx G2, ridge G2); marcadores cheios de arx/ridge (G2)
+    exatamente nos pares com veredito com o Focus em ``ext_t03``."""
     t02, t03 = tabelas["t02"], tabelas["t03"]
     fig = figuras["ext_f02"]
     linhas = _linhas_por_gid(fig, "rmse|")
@@ -167,20 +194,90 @@ def test_f02_valores_batem_com_t02_e_t03(figuras, tabelas) -> None:
                         & (t03["modelo_B"] == "focus")].set_index("h").loc[HS]
             hs_veredito = [i for i, h in enumerate(HS) if pares.loc[h, "veredito"] != SEM]
             cheio = _linhas_por_gid(fig, f"veredito|{janela}|{modelo}")[f"veredito|{janela}|{modelo}"]
+            vazio = _linhas_por_gid(fig, f"sem|{janela}|{modelo}")[f"sem|{janela}|{modelo}"]
             assert list(cheio.get_xdata()) == hs_veredito
+            assert sorted([*cheio.get_xdata(), *vazio.get_xdata()]) == list(range(5))
+            assert _cheio(cheio) and not _cheio(vazio)
     # vereditos com o Focus no repositório: só em h = 12 (posição 4), nos 3 pares abaixo
     cheios = {g: list(ln.get_xdata()) for g, ln in _linhas_por_gid(fig, "veredito|").items()}
     assert cheios == {"veredito|expansiva|arx": [4], "veredito|expansiva|ridge": [],
                       "veredito|deslizante96|arx": [4], "veredito|deslizante96|ridge": [4]}
 
 
-def test_f02_unidade_no_titulo_e_eixo(figuras) -> None:
-    """A ``ext_f02`` usa RMSE em p.p.: unidade explícita no título e no eixo y; nota de h = 12 presente."""
+def test_f02_focus_sempre_vazado_e_so_3_pontos_cheios(figuras) -> None:
+    """Na ``ext_f02`` o Focus usa quadrado vazado em todos os 10 pontos; os únicos pontos cheios da figura são
+    os 3 de arx/ridge (G2) em h = 12; legenda e nota explicam a distinção."""
+    fig = figuras["ext_f02"]
+    for janela in JANELAS:
+        focus = _linhas_por_gid(fig, f"focus|{janela}")[f"focus|{janela}"]
+        assert focus.get_marker() == "s" and len(focus.get_xdata()) == 5 and not _cheio(focus)
+    pontos_cheios = [(ln.get_gid(), x) for ax in fig.axes for ln in ax.get_lines()
+                     if ln.get_marker() not in (None, "None", "") and len(ln.get_xdata()) and _cheio(ln)
+                     for x in ln.get_xdata()]
+    assert sorted(pontos_cheios) == sorted([("veredito|expansiva|arx", 4), ("veredito|deslizante96|arx", 4),
+                                            ("veredito|deslizante96|ridge", 4)])
+    legenda = [t.get_text() for leg in fig.legends for t in leg.get_texts()]
+    assert any("Focus" in r and "vazado" in r for r in legenda)
+    assert any("cheio" in r and "DEC-016" in r for r in legenda)
+    nota = _nota_texto(fig)
+    assert "sempre com quadrado vazado" in nota and "Marcador cheio (● ARX, ▲ Ridge)" in nota
+
+
+def test_f02_unidade_e_amplitude_dos_vereditos(figuras, tabelas) -> None:
+    """A ``ext_f02`` usa RMSE em p.p. (título e eixo y); a nota informa RMSE, diferença e razão de cada par com
+    veredito (amplitude 0,040 a 0,101 p.p.; razões 1,10, 1,26 e 1,13), sem adjetivo, e mantém o alerta da safra."""
+    t02, t03 = tabelas["t02"], tabelas["t03"]
     fig = figuras["ext_f02"]
     assert "RMSE (p.p.)" in fig._suptitle.get_text()
     assert _painel(fig, "expansiva").get_ylabel() == "RMSE (p.p.)"
-    nota = " ".join(t.get_text() for t in fig.texts).replace("\n", " ")
-    assert "Em h = 12" in nota and "efeito pequeno" in nota
+    nota = _nota_texto(fig)
+    assert "pequeno" not in nota
+    vered = t03[(t03["familia"] == "extensao_secundaria") & (t03["modelo_B"] == "focus")
+                & (t03["conjunto_A"] == "G2") & t03["modelo_A"].isin(["arx", "ridge"]) & (t03["veredito"] != SEM)]
+    assert len(vered) == 3 and set(vered["h"]) == {12}
+    difs = []
+    for _, r in vered.iterrows():
+        rmse = lambda m, c: float(t02[(t02["janela"] == r["janela"]) & (t02["h"] == 12) & (t02["modelo"] == m)
+                                      & (t02["conjunto"] == c)]["RMSE"].iloc[0])
+        dif = rmse(r["modelo_A"], "G2") - rmse("focus", "Focus")
+        difs.append(dif)
+        assert f"diferença {_fmt(dif)} p.p., razão RMSE {_fmt(r['razao_rmse'], 2)}" in nota
+    assert f"Amplitude da diferença de RMSE: {_fmt(min(difs))} a {_fmt(max(difs))} p.p." in nota
+    assert "Amplitude da diferença de RMSE: 0,040 a 0,101 p.p." in nota
+    assert sorted(_fmt(x, 2) for x in vered["razao_rmse"]) == ["1,10", "1,13", "1,26"]
+    assert "safra única revisada de 2026-11-02" in nota
+
+
+@pytest.mark.parametrize("chave,filtro", [
+    ("ext_f01", lambda t: (t["familia"] == "extensao") & (t["modelo_A"] == "arx") & (t["modelo_B"] == "ar_sazonal")),
+    ("ext_f02", lambda t: (t["familia"] == "extensao_secundaria") & (t["modelo_B"] == "focus")
+     & (t["conjunto_A"] == "G2") & t["modelo_A"].isin(["arx", "ridge"])),
+])
+def test_notas_relatam_mae_quando_rmse_e_mae_divergem(figuras, tabelas, chave: str, filtro) -> None:
+    """DEC-016: para cada par exibido com razão RMSE e razão MAE em direções opostas (calculado aqui a partir de
+    ``ext_t03``), a nota traz janela, h, razão RMSE, razão MAE e p de Holm; os 3 pares do Codex estão entre eles."""
+    t03 = tabelas["t03"]
+    pares = t03[filtro(t03)]
+    div = pares[(pares["razao_rmse"] - 1.0) * (pares["razao_mae"] - 1.0) < 0]
+    assert div["mae_rmse_divergem"].all() and (div.index.size == pares["mae_rmse_divergem"].sum())
+    esperados = {"ext_f01": {("deslizante96", 6)}, "ext_f02": {("expansiva", 1), ("expansiva", 2)}}[chave]
+    assert {(r["janela"], int(r["h"])) for _, r in div.iterrows()} == esperados
+    nota = _nota_texto(figuras[chave])
+    assert "RMSE e MAE em direções opostas" in nota
+    janelas = {"expansiva": "janela expansiva", "deslizante96": "janela deslizante (96 meses)"}
+    for _, r in div.iterrows():
+        trecho = (f"{janelas[r['janela']]}, h = {int(r['h'])}: RMSE")
+        assert trecho in nota, trecho
+        assert f"(razão RMSE {_fmt(r['razao_rmse'])})" in nota
+        assert f"(razão MAE {_fmt(r['razao_mae'])}); p de Holm {_fmt(r['p_holm'])}" in nota
+
+
+def test_notas_sem_divergencia_e_sem_veredito(ext) -> None:
+    """Sem pares divergentes ou sem vereditos, as funções de nota dizem isso explicitamente (sem inventar pares)."""
+    vazio = pd.DataFrame({"divergem": [False], "com_veredito": [False]})
+    assert ext.nota_divergencias(vazio, lambda r: "X", "Y") == (
+        "RMSE e MAE apontam na mesma direção em todos os pares exibidos.")
+    assert ext.nota_vereditos_f02(vazio) == "Nenhum par com o Focus tem veredito pela DEC-016."
 
 
 # =========================================================================== ext_f03
