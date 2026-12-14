@@ -232,9 +232,15 @@ def test_figuras_oficiais_em_results(nome: str) -> None:
 
 
 def test_nomes_das_figuras_seguem_a_rastreabilidade() -> None:
-    """Os arquivos são ``fig1``…``fig6`` na ordem da Seção 9.3 e não há outras figuras em ``results/figures/``."""
+    """Os arquivos são ``fig1``…``fig6`` na ordem da Seção 9.3; em ``results/figures/`` só há essas 6 figuras e
+    as 3 figuras estáticas da Fase EXT (``ext_f01``…``ext_f03``, Pedido FINAL-2, ``scripts/ext_gerar_figuras.py``)."""
+    figuras_ext = [
+        "ext_f01_razao_rmse_arx_ar_sazonal.png",
+        "ext_f02_focus_arx_ridge_g2.png",
+        "ext_f03_erros_prospectiva_nov2026.png",
+    ]
     assert [v.split("_")[0] for v in ARQUIVOS_FIGURAS.values()] == [f"fig{i}" for i in range(1, 7)]
-    assert sorted(p.name for p in FIGS.glob("*.png")) == sorted(ARQUIVOS_FIGURAS.values())
+    assert sorted(p.name for p in FIGS.glob("*.png")) == sorted([*ARQUIVOS_FIGURAS.values(), *figuras_ext])
 
 
 def test_sem_caminhos_pessoais_no_modulo() -> None:
