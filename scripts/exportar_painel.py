@@ -13,13 +13,17 @@ Fonte única de verdade: todo número que o painel mostra sai deste arquivo, lid
   DECs do diário, os 3 comandos do README, o registro de uso de IA e as referências de
   método verificadas de ``article/literatura_comparada.md``;
 - constantes de ``src/imecd`` (grades, número de árvores, janela de 96 meses, validação
-  interna), para a tabela "Como cada modelo aprende".
+  interna), para a tabela "Como cada modelo aprende";
+- Fase EXT e 2026 (DEC-031, Pedido FINAL-4b): ``ext_t01`` a ``ext_t04`` de ``results/tables/``,
+  reexibidos sem recálculo, um resumo da EXT-3 feito só de filtros, contagens, mínimos e máximos
+  de colunas desses CSVs, os 2 alertas literais da coluna ``alertas`` e as legendas e fontes
+  das figuras ``ext_f01`` a ``ext_f03`` lidas de ``scripts/ext_gerar_figuras.py``.
 
 Não lê nada do V6 e não reestima modelos: o JavaScript apenas reexibe os números. O veredito
-da DEC-016 é aplicado aqui por ``imecd.avaliacao.veredito_dec016`` e gravado como texto.
-Antes de gravar, ``conferir_dados`` faz o teste do exportador (Seção 10.3 do plano): SHA-256
-da base, N = 252 na série, N = 144 por (janela, h, modelo), observado igual ao bruto e tabelas
-reexibidas iguais aos CSVs.
+da DEC-016 é aplicado aqui por ``imecd.avaliacao.veredito_dec016`` e gravado como texto (os da
+extensão vêm literais de ``ext_t03``). Antes de gravar, ``conferir_dados`` faz o teste do
+exportador (Seção 10.3 do plano): SHA-256 da base, N = 252 na série, N = 144 por (janela, h,
+modelo), observado igual ao bruto e tabelas reexibidas iguais aos CSVs, inclusive as da extensão.
 """
 
 from __future__ import annotations
@@ -43,7 +47,7 @@ from imecd import ml as ml_const  # noqa: E402  (só constantes)
 from imecd import protocolo as prot_const  # noqa: E402  (só constantes)
 from imecd.avaliacao import MODELOS_P3, NIVEL_DEC016, RECORTES_P3, veredito_dec016  # noqa: E402
 from imecd.dados import carregar_ipca  # noqa: E402
-from imecd.figuras import ARQUIVOS_FIGURAS, CORES_MODELOS, COR_OBSERVADO, NOMES_ARTIGO  # noqa: E402
+from imecd.figuras import ARQUIVOS_FIGURAS, CORES_MODELOS, COR_OBSERVADO, NOMES_ARTIGO, NOTA_FONTE  # noqa: E402
 from imecd.inferencia import FAMILIAS_DM  # noqa: E402
 
 PRED = Path("results") / "predictions"
@@ -66,6 +70,13 @@ FONTES = {
     "sha256sums": Path("data") / "raw" / "SHA256SUMS.txt",
     "bruto": Path("data") / "raw" / "ipca_sidra_t1737_raw_20261017.json",
     "metadados": Path("data") / "raw" / "ipca_sidra_t1737_metadata_20261017.json",
+}
+# Fase EXT e 2026 (DEC-031): separadas de FONTES, que continua só com a Etapa 3 e a base congelada
+FONTES_EXT = {
+    "ext_t01": TAB / "ext_t01_avaliacao_2026_jan_out.csv",
+    "ext_t02": TAB / "ext_t02_metricas_dec026.csv",
+    "ext_t03": TAB / "ext_t03_dm_holm_dec026.csv",
+    "ext_t04": TAB / "ext_t04_prospectiva_nov2026.csv",
 }
 FONTES_CONTEXTO = {
     "s10_descritivas": S10 / "t01_estatisticas_descritivas.csv",
@@ -121,6 +132,22 @@ LEGENDAS_FIGURAS = {
     "fig6": "Figura 6 — Extrapolação do Random Forest",
 }
 NOMES_RECORTES = {"completo": "completo", "sem_2020_2022": "sem 2020–2022"}
+# Fase EXT e 2026 (DEC-031). Textos aprovados para o painel; os números vêm sempre dos CSVs.
+SEM_EVIDENCIA = "sem evidência de diferença"
+PREFIXO_SIMPLES = "Em palavras simples:"
+ALERTAS_SIMPLES = {
+    "alerta (i)": ("(i) em 1 mês, o Focus já conhece quase todo o mês que está prevendo, então essa vantagem "
+                   "não conta como previsão de verdade"),
+    "alerta (ii)": "(ii) duas variáveis usam dados já revisados, que não estavam disponíveis na época",
+}
+LEGENDA_REFERENCIA_RAZAO = "abaixo de 1 = o ARX erra menos que o AR-sazonal"
+# Colunas de ext_t04 que têm um único valor (o mesmo em todas as linhas) e as que variam por modelo
+COLUNAS_UNICAS_T04 = ("origem", "mes_alvo", "horizonte", "ipca_observado", "commit_pre_divulgacao",
+                      "data_commit_pre_divulgacao", "sha256_prospectiva", "extracao_observado",
+                      "sha256_extracao_observado", "nota")
+COLUNAS_MODELO_T04 = ("janela", "modelo", "ipca_previsto", "erro", "erro_absoluto")
+MODELOS_ML_EXT = ("ridge", "lasso", "rf")
+SCRIPT_FIGURAS_EXT = Path("scripts") / "ext_gerar_figuras.py"
 # Nomes da Semana 10 (t06/t07/t10) → códigos da Seção 6.4
 NOMES_SEMANA10 = {"Ingênuo": "ingenuo", "ARIMA": "ar_sazonal", "Ridge": "ridge", "Random Forest": "rf"}
 
@@ -152,12 +179,12 @@ def _aaaamm(d) -> str:
 
 # ============================================================================ leitura das fontes
 def ler_fontes(raiz: Path = RAIZ) -> dict:
-    """Lê os CSVs de ``FONTES`` e ``FONTES_CONTEXTO`` e a série congelada (``carregar_ipca``, que confere o SHA-256).
+    """Lê os CSVs de ``FONTES``, ``FONTES_CONTEXTO`` e ``FONTES_EXT`` e a série congelada (``carregar_ipca``, que confere o SHA-256).
 
     Levanta ``FileNotFoundError`` se algum arquivo faltar. Textos (plano, diário, README,
     registro e literatura) são devolvidos como ``str``.
     """
-    todas = {**FONTES, **FONTES_CONTEXTO}
+    todas = {**FONTES, **FONTES_CONTEXTO, **FONTES_EXT}
     faltando = [rel.as_posix() for rel in todas.values() if not (raiz / rel).exists()]
     if faltando:
         raise FileNotFoundError(f"Fontes do painel ausentes: {faltando}")
@@ -300,6 +327,124 @@ def regras_protocolo() -> dict:
     }
 
 
+# ======================================================================= Fase EXT e 2026 (DEC-031)
+def _modulo_figuras_ext(raiz: Path = RAIZ):
+    """Carrega ``scripts/ext_gerar_figuras.py`` só para ler as constantes de arquivos, títulos e fontes das figuras."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("ext_gerar_figuras", raiz / SCRIPT_FIGURAS_EXT)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def alertas_ext(t03: pd.DataFrame) -> list[dict]:
+    """Os 2 alertas obrigatórios da EXT-3, com o texto literal da coluna ``alertas`` de ``ext_t03``.
+
+    Cada célula pode juntar os dois alertas com ``"; "``. Devolve, na ordem (i) e (ii), o rótulo,
+    o texto literal do CSV e a explicação aprovada "em palavras simples" (``ALERTAS_SIMPLES``).
+    Levanta ``AssertionError`` se não houver exatamente os dois alertas esperados.
+    """
+    textos = []
+    for celula in t03["alertas"].dropna().astype(str):
+        for parte in re.split(r";\s*(?=alerta \()", celula):
+            parte = parte.strip()
+            if parte.startswith("alerta (") and parte not in textos:
+                textos.append(parte)
+    por_rotulo = {t.split(":", 1)[0]: t for t in textos}
+    assert len(textos) == len(por_rotulo) == 2 and set(por_rotulo) == set(ALERTAS_SIMPLES), sorted(por_rotulo)
+    return [{"rotulo": rotulo, "literal": por_rotulo[rotulo], "simples": simples}
+            for rotulo, simples in ALERTAS_SIMPLES.items()]
+
+
+def _faixa(df: pd.DataFrame, coluna: str = "razao_rmse") -> dict:
+    """Número de linhas e mínimo e máximo de ``coluna`` (``None`` se ``df`` estiver vazio)."""
+    if df.empty:
+        return {"n": 0, "min": None, "max": None}
+    return {"n": int(len(df)), "min": _nativo(df[coluna].min()), "max": _nativo(df[coluna].max())}
+
+
+def resumo_ext(t02: pd.DataFrame, t03: pd.DataFrame) -> dict:
+    """Resumo da EXT-3 para o painel, feito só de filtros, contagens, mínimos e máximos de ``ext_t02``/``ext_t03``.
+
+    Contém: total de pares e de vereditos (``veredito`` diferente de "sem evidência de diferença");
+    pares e vereditos por família; faixa da razão RMSE dos vereditos por (família, h); os vereditos
+    ARX × AR-sazonal (G0) em cada h; os pares ML (Ridge, LASSO, RF) × ARX com o mesmo conjunto,
+    separando os vereditos com a razão RMSE abaixo e acima de 1 (DEC-016: o veredito é a favor de
+    A se a razão A/B for menor que 1); os vereditos Focus × AR-sazonal (G0); os vereditos com o
+    Focus no denominador em h = 12, com o RMSE de A e de B lidos de ``ext_t02``; e a contagem de
+    ``mae_rmse_divergem``. Nenhuma métrica é recalculada.
+    """
+    vered = t03[t03["veredito"] != SEM_EVIDENCIA]
+    por_familia = [{"familia": f, "n_pares": int(len(g)), "n_vereditos": int((g["veredito"] != SEM_EVIDENCIA).sum())}
+                   for f, g in t03.groupby("familia", sort=False)]
+    por_h = [{"familia": f, "h": int(h), **_faixa(g)} for (f, h), g in vered.groupby(["familia", "h"], sort=True)]
+    arx_ar = vered[(vered["familia"] == "extensao") & (vered["modelo_A"] == "arx") & (vered["modelo_B"] == "ar_sazonal")]
+    ml_arx = t03[t03["modelo_A"].isin(MODELOS_ML_EXT) & (t03["modelo_B"] == "arx")
+                 & (t03["conjunto_A"] == t03["conjunto_B"])]
+    ml_vered = ml_arx[ml_arx["veredito"] != SEM_EVIDENCIA]
+    focus_ar = vered[(vered["modelo_A"] == "focus") & (vered["modelo_B"] == "ar_sazonal")]
+    h12 = vered[(vered["h"] == 12) & (vered["modelo_B"] == "focus")]
+
+    def rmse(janela, h, conjunto, modelo) -> float:
+        linha = t02[(t02["janela"] == janela) & (t02["h"] == h) & (t02["conjunto"] == conjunto) & (t02["modelo"] == modelo)]
+        assert len(linha) == 1, (janela, h, conjunto, modelo)
+        return _nativo(linha["RMSE"].iloc[0])
+
+    div = t03[t03["mae_rmse_divergem"].astype(bool)]
+    return {
+        "n_pares": int(len(t03)),
+        "n_vereditos": int(len(vered)),
+        "por_familia": por_familia,
+        "vereditos_por_familia_h": por_h,
+        "arx_x_ar_sazonal": [{"h": int(h), **_faixa(g)} for h, g in arx_ar.groupby("h", sort=True)],
+        "ml_x_arx_mesmo_conjunto": {
+            "n_pares": int(len(ml_arx)),
+            "n_vereditos": int(len(ml_vered)),
+            "n_vereditos_razao_abaixo_de_1": int((ml_vered["razao_rmse"] < 1).sum()),
+            "n_vereditos_razao_acima_de_1": int((ml_vered["razao_rmse"] > 1).sum()),
+            "h_com_veredito": sorted(int(h) for h in ml_vered["h"].unique()),
+            "faixa_vereditos": _faixa(ml_vered),
+        },
+        "focus_x_ar_sazonal": [{"janela": r["janela"], "h": int(r["h"]), "razao_rmse": _nativo(r["razao_rmse"]),
+                                "p_holm": _nativo(r["p_holm"])} for _, r in focus_ar.iterrows()],
+        "focus_h12": [{"janela": r["janela"], "modelo_A": r["modelo_A"], "conjunto_A": r["conjunto_A"],
+                       "rmse_A": rmse(r["janela"], 12, r["conjunto_A"], r["modelo_A"]),
+                       "rmse_B": rmse(r["janela"], 12, r["conjunto_B"], r["modelo_B"]),
+                       "razao_rmse": _nativo(r["razao_rmse"]), "razao_mae": _nativo(r["razao_mae"]),
+                       "p_holm": _nativo(r["p_holm"]), "veredito": r["veredito"]} for _, r in h12.iterrows()],
+        "mae_rmse_divergem": {"n": int(len(div)), "n_com_veredito": int((div["veredito"] != SEM_EVIDENCIA).sum())},
+    }
+
+
+def prospectiva_nov2026(t04: pd.DataFrame) -> dict:
+    """Confronto de nov/2026 (``ext_t04``): os campos de valor único e as previsões na ordem fixa do P3.
+
+    Os campos de ``COLUNAS_UNICAS_T04`` (observado, commit e data anteriores à divulgação, SHA-256 e
+    nota) precisam ter um único valor; as linhas ficam na ordem do CSV, que deve ser ``JANELAS`` ×
+    ``MODELOS_P3`` (nunca ordenada pelo erro). Levanta ``AssertionError`` se algo divergir.
+    """
+    for c in COLUNAS_UNICAS_T04:
+        assert t04[c].nunique(dropna=False) == 1, f"ext_t04: {c} com mais de um valor"
+    ordem = [(j, m) for j in JANELAS for m in MODELOS_P3]
+    assert list(zip(t04["janela"], t04["modelo"])) == ordem, "ext_t04 fora da ordem fixa (janela × modelo do P3)"
+    return {**{c: _nativo(t04[c].iloc[0]) for c in COLUNAS_UNICAS_T04},
+            "previsoes": _registros(t04[list(COLUNAS_MODELO_T04)])}
+
+
+def figuras_ext(raiz: Path = RAIZ) -> list[dict]:
+    """As 3 figuras da Fase EXT para o painel: arquivo em ``figuras/``, legenda (título da figura) e fonte própria.
+
+    Arquivos, títulos e fontes vêm das constantes de ``scripts/ext_gerar_figuras.py`` (``ARQUIVOS_EXT``,
+    ``TITULO_F01`` a ``TITULO_F03``, ``FONTE_EXT`` e ``FONTE_F03``), para não atribuir tudo ao IBGE/SIDRA.
+    """
+    mod = _modulo_figuras_ext(raiz)
+    legendas = {"ext_f01": mod.TITULO_F01, "ext_f02": mod.TITULO_F02, "ext_f03": mod.TITULO_F03}
+    fontes = {"ext_f01": mod.FONTE_EXT, "ext_f02": mod.FONTE_EXT, "ext_f03": mod.FONTE_F03}
+    return [{"chave": k, "arquivo": f"figuras/{v}", "legenda": legendas[k], "fonte": fontes[k]}
+            for k, v in mod.ARQUIVOS_EXT.items()]
+
+
 # ================================================================================= montagem
 def _compactar_diagnostico(df: pd.DataFrame, colunas_valor: list[str], extras: list[str]) -> dict:
     """Agrupa ``e3_t04``/``e3_t05`` por janela → h → origem, com os valores na ordem dos atributos."""
@@ -409,8 +554,19 @@ def montar_dados(fontes: dict, raiz: Path = RAIZ) -> dict:
         "sha256": sums,
         "fontes": {nome: rel.as_posix() for nome, rel in FONTES.items()},
         "fontes_contexto": {nome: rel.as_posix() for nome, rel in FONTES_CONTEXTO.items()},
-        "figuras": [{"chave": k, "arquivo": f"figuras/{v}", "legenda": LEGENDAS_FIGURAS[k]} for k, v in ARQUIVOS_FIGURAS.items()],
+        "fontes_ext": {nome: rel.as_posix() for nome, rel in FONTES_EXT.items()},
+        "figuras": [{"chave": k, "arquivo": f"figuras/{v}", "legenda": LEGENDAS_FIGURAS[k], "fonte": NOTA_FONTE}
+                    for k, v in ARQUIVOS_FIGURAS.items()],
         "aviso_extensao": AVISO_EXTENSAO,
+        # Fase EXT e 2026 (DEC-031): reexibição dos CSVs, resumo por filtros/contagens e textos aprovados
+        "ext_avaliacao_2026": _registros(fontes["ext_t01"]),
+        "ext_metricas": _registros(fontes["ext_t02"]),
+        "ext_pares": _registros(fontes["ext_t03"]),
+        "ext_resumo": resumo_ext(fontes["ext_t02"], fontes["ext_t03"]),
+        "ext_prospectiva": prospectiva_nov2026(fontes["ext_t04"]),
+        "ext_textos": {"alertas": alertas_ext(fontes["ext_t03"]), "prefixo_simples": PREFIXO_SIMPLES,
+                       "referencia_razao": LEGENDA_REFERENCIA_RAZAO},
+        "figuras_ext": figuras_ext(raiz),
     }
 
 
@@ -456,6 +612,28 @@ def conferir_dados(dados: dict, fontes: dict, raiz: Path = RAIZ) -> None:
         dados["dec016"]["sem_evidencia"] in l for l in dados["dec016"]["linhas"])
     assert all("NÃO VERIFICAD" not in json.dumps(r, ensure_ascii=False) for r in dados["referencias_metodo"])
     assert dados["identidade"]["nome"] == NOME_SITE and dados["seminario"], "identidade ou roteiro do seminário ausente"
+    # Fase EXT e 2026 (DEC-031): tabelas iguais aos CSVs, ordem fixa dos modelos e resumo coerente
+    for chave, df in (("ext_avaliacao_2026", fontes["ext_t01"]), ("ext_metricas", fontes["ext_t02"]),
+                      ("ext_pares", fontes["ext_t03"])):
+        reexibido = pd.DataFrame(dados[chave])[list(df.columns)]
+        pd.testing.assert_frame_equal(reexibido.reset_index(drop=True), df.reset_index(drop=True),
+                                      check_dtype=False, check_exact=True)
+    for (janela, h), g in fontes["ext_t01"].groupby(["janela", "h"], sort=False):
+        assert list(g["modelo"]) == list(MODELOS_P3), f"ext_t01 fora da ordem fixa em ({janela}, h = {h})"
+    pro = dados["ext_prospectiva"]
+    t04 = fontes["ext_t04"]
+    assert all(pro[c] == _nativo(t04[c].iloc[0]) for c in COLUNAS_UNICAS_T04)
+    pd.testing.assert_frame_equal(pd.DataFrame(pro["previsoes"]), t04[list(COLUNAS_MODELO_T04)].reset_index(drop=True),
+                                  check_dtype=False, check_exact=True)
+    res = dados["ext_resumo"]
+    assert res["n_pares"] == len(fontes["ext_t03"]) == sum(f["n_pares"] for f in res["por_familia"])
+    assert res["n_vereditos"] == sum(f["n_vereditos"] for f in res["por_familia"]) == sum(
+        g["n"] for g in res["vereditos_por_familia_h"])
+    alertas_t02 = {p.strip() for c in fontes["ext_t02"]["alertas"].dropna().astype(str)
+                   for p in re.split(r";\s*(?=alerta \()", c) if p.strip().startswith("alerta (")}
+    assert alertas_t02 == {a["literal"] for a in dados["ext_textos"]["alertas"]}, "alertas de ext_t02 e ext_t03 diferentes"
+    assert len(dados["figuras_ext"]) == 3 and all(f["fonte"] != NOTA_FONTE for f in dados["figuras_ext"])
+    assert any(d["id"] == "DEC-031" for d in dados["decs"]) and not any(d["id"] == "DEC-020" for d in dados["decs"])
 
 
 # ================================================================================== gravação
@@ -473,10 +651,14 @@ def escrever_dados_js(dados: dict, destino: Path) -> Path:
 
 
 def copiar_figuras(raiz: Path = RAIZ, destino: Path | None = None) -> list[Path]:
-    """Copia as 6 figuras de ``results/figures/`` para ``docs/figuras/`` (o GitHub Pages só serve ``docs/``)."""
+    """Copia as 6 figuras da Etapa 3 e as 3 da Fase EXT de ``results/figures/`` para ``docs/figuras/``.
+
+    O GitHub Pages só serve ``docs/``. As da Fase EXT (``ext_f01`` a ``ext_f03``) entram pela DEC-031.
+    """
     destino = raiz / PASTA_FIGURAS_PAINEL if destino is None else Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
-    return [Path(shutil.copyfile(raiz / FIG / nome, destino / nome)) for nome in ARQUIVOS_FIGURAS.values()]
+    nomes = [*ARQUIVOS_FIGURAS.values(), *_modulo_figuras_ext(raiz).ARQUIVOS_EXT.values()]
+    return [Path(shutil.copyfile(raiz / FIG / nome, destino / nome)) for nome in nomes]
 
 
 def exportar(raiz: Path = RAIZ, destino: Path | None = None, informar=print) -> dict:
@@ -486,9 +668,9 @@ def exportar(raiz: Path = RAIZ, destino: Path | None = None, informar=print) -> 
     dados = montar_dados(fontes, raiz)
     conferir_dados(dados, fontes, raiz)
     arq = escrever_dados_js(dados, destino / ARQ_DADOS_JS.name)
-    copiar_figuras(raiz, destino / PASTA_FIGURAS_PAINEL.name)
+    copiadas = copiar_figuras(raiz, destino / PASTA_FIGURAS_PAINEL.name)
     informar(f"[gravado] {ARQ_DADOS_JS.as_posix()} ({arq.stat().st_size / 1024:.0f} KB, {len(dados)} chaves) e "
-             f"{len(ARQUIVOS_FIGURAS)} figuras em {PASTA_FIGURAS_PAINEL.as_posix()}/")
+             f"{len(copiadas)} figuras em {PASTA_FIGURAS_PAINEL.as_posix()}/")
     return dados
 
 

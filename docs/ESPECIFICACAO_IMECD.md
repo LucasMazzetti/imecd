@@ -35,7 +35,7 @@ Registro documental, sem alteração de código, dados ou resultados. Cada núme
 ### Escopo do que resta
 
 - **IC de 95% de ΔMSE (precisão do resultado nulo): robustez futura, fora do escopo** do artigo final. Não há DEC registrada nem resultado.
-- **Painel web (`docs/`): layout congelado.** Só `docs/dados.js` continua sincronizado com o diário (DECs até DEC-030) por `scripts/exportar_painel.py`; `docs/index.html`, CSS, JS e as 6 figuras de `docs/figuras/` não mudam. Os resultados da Fase EXT entram no artigo e nos slides como **figuras estáticas** (`ext_f0X`), não no painel.
+- **Painel web (`docs/`): layout congelado.** Só `docs/dados.js` continua sincronizado com o diário (DECs até DEC-030) por `scripts/exportar_painel.py`; `docs/index.html`, CSS, JS e as 6 figuras de `docs/figuras/` não mudam. Os resultados da Fase EXT entram no artigo e nos slides como **figuras estáticas** (`ext_f0X`), não no painel. *Adendo de 15/12/2026 (DEC-031, Pedido FINAL-4b): revogado só no escopo da DEC-031 — ver o adendo depois da tabela da seção 11.1.*
 
 ### Sequência aprovada da Fase FINAL
 
@@ -457,6 +457,8 @@ Só bloqueia merge: (a) número diferente dos CSVs; (b) violação de DEC; (c) a
 | 13 | Precisão do nulo (IC de ΔMSE) e AR direto | Revisões | **12/12: IC de 95% de ΔMSE = robustez futura, fora do escopo** (sem DEC); AR direto: só a referência descritiva `ar_sazonal_direto` da DEC-030, fora dos testes | DEC registrada antes de rodar, se um dia for feito |
 | 14 | Painel mínimo (legendas, resultados novos via `exportar_painel.py`; `docs/dados.js` pode ser regenerado) | Lucas | **12/12: layout congelado**; só `docs/dados.js` sincronizado com as DECs (até DEC-030); resultados da EXT só no artigo e nos slides, como figuras estáticas `ext_f0X` | Revisão do Codex |
 
+**Adendo de 15/12/2026 — DEC-031 e Pedido FINAL-4b (revogação restrita do item 14, linha 458 da v1.2).** Por decisão do autor (DEC-031), o painel passa a apresentar a Fase EXT e a avaliação de 2026 para o seminário. O novo Pedido **FINAL-4b** entra na sequência da Fase FINAL **entre o FINAL-4 e o FINAL-5**, numa branch própria (`final-4b-painel`), com revisão do Codex e suíte completa antes do merge. A identidade visual do painel continua congelada (estilo, cores, fontes e navegação): só é permitido acrescentar seções, componentes e figuras. Todo número vem de `results/tables/` via `docs/dados.js`, gerado por `scripts/exportar_painel.py`; nenhum número é digitado à mão. A linha 458 (item 14) fica revogada só nesse escopo; o resto dela vale.
+
 ### 11.2 Canceladas ou congeladas (com motivo)
 
 - **ElasticNet e combinação de previsões (DEC-021, canceladas pela DEC-024)** — redundantes com Ridge/LASSO; aumentam comparações.
@@ -497,6 +499,8 @@ Artigo final (extensão, avaliação adicional 2026, precisão do nulo, AR diret
 ---
 
 ## 13. Pedidos prontos para colar no Claude Code (sprint da Etapa 3)
+
+> **Adendo de 15/12/2026:** o Pedido **FINAL-4b** (painel com a Fase EXT e a avaliação de 2026, DEC-031) entra entre o FINAL-4 e o FINAL-5; escopo e restrições no adendo depois da tabela da seção 11.1.
 
 > Todos começam com `Set-Location C:\projetos\imecd\imecd-previsao-ipca`, em branch nova a partir do `main` atualizado, e terminam com o relatório padrão do `CLAUDE.md`. Durante correções, só testes relevantes + `verificar_resultados.py`.
 
