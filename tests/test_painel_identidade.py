@@ -202,23 +202,27 @@ def test_titulos_das_extensoes_iguais_no_menu_e_no_h2(html) -> None:
     """As seções da DEC-031 e a extensão futura têm o mesmo título no menu e no ``h2`` (o Modo Seminário acha a
     seção pelo ``h2``).
 
-    Ordem: ``#ancora``, ``#variaveis-economicas``, ``#ano-2026`` e ``#extensao`` (a "Extensão futura"), seguidas.
-    O subtítulo ``.sobre`` de ``#ano-2026`` é o pedido, e a seção não ganhou estilo, cor ou fonte próprios.
+    Ordem: ``#ancora``, ``#variaveis-economicas``, ``#ano-2026``, ``#conclusoes`` e ``#extensao`` (a "Extensão
+    futura"), seguidas. Os subtítulos ``.sobre`` de ``#ano-2026`` e ``#conclusoes`` são os pedidos, e as seções
+    não ganharam estilo, cor ou fonte próprios.
     """
     nav = html.split("<nav>", 1)[1].split("</nav>", 1)[0]
     menu = dict(re.findall(r'<a href="#([\w-]+)">([^<]+)</a>', nav))
     for secao, titulo in (("variaveis-economicas", "Extensão: Focus e variáveis exógenas"),
                           ("ano-2026", "2026: avaliação e previsão de nov/2026"),
+                          ("conclusoes", "Principais conclusões"),
                           ("extensao", "Extensão futura: território e renda")):
         assert menu[secao] == titulo
         assert f'<h2 id="t-{secao}">{titulo}</h2>' in html
     ids = list(menu)
     a = ids.index("ancora")
-    assert ids[a:a + 4] == ["ancora", "variaveis-economicas", "ano-2026", "extensao"]
-    secao = html.split('<section id="ano-2026" class="secao" aria-labelledby="t-ano-2026">', 1)[1].split("</section>", 1)[0]
-    assert secao.lstrip().startswith(
-        '<p class="sobre">Fora do recorte 2005–2025: avaliação descritiva e confronto prospectivo</p>')
-    assert "style=" not in secao and "<style" not in secao
+    assert ids[a:a + 5] == ["ancora", "variaveis-economicas", "ano-2026", "conclusoes", "extensao"]
+    for secao_id, subtitulo in (("ano-2026", "Fora do recorte 2005–2025: avaliação descritiva e confronto prospectivo"),
+                                ("conclusoes", "Síntese dos resultados, limites e próximos passos")):
+        secao = html.split(f'<section id="{secao_id}" class="secao" aria-labelledby="t-{secao_id}">', 1)[1].split(
+            "</section>", 1)[0]
+        assert secao.lstrip().startswith(f'<p class="sobre">{subtitulo}</p>')
+        assert "style=" not in secao and "<style" not in secao
 
 
 def test_sobre_descreve_holm_por_familia_janela_e_horizonte() -> None:

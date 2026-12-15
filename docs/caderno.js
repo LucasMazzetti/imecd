@@ -281,6 +281,7 @@
     $("frase-resposta").innerHTML = v.sem === v.total
       ? `Com o critério fixado antes dos resultados (DEC-016), os <strong>${v.total} pares</strong> que comparam Ridge e Random Forest com o AR-sazonal (${nH} horizontes × ${nJ} janelas) têm o veredito <strong>“${esc(SEM)}”</strong>. Com só a história do IPCA, a razão RMSE desses modelos ao AR-sazonal ficou entre <strong>${f3(rmin)}</strong> e <strong>${f3(rmax)}</strong> no recorte completo.`
       : `Pela DEC-016, ${v.sem} dos ${v.total} pares têm o veredito “${esc(SEM)}”; os demais vereditos estão na seção 6.`;
+    $("frase-resposta-extensao").innerHTML = fraseExtensao();
     const cartoes = [
       ["Alvos fora da amostra", L.fmtInt(D.alvos.length), `${L.fmtMes(D.periodos.alvos[0])} a ${L.fmtMes(D.periodos.alvos[1])}`],
       ["Horizontes", String(nH), "h = " + D.horizontes.join(", ") + " meses"],
@@ -366,9 +367,10 @@
 
   function figuras(id, chaves, comDownload) {
     const alvo = $(id); alvo.innerHTML = "";
-    D.figuras.filter((f) => !chaves || chaves.includes(f.chave)).forEach((f) => {
+    // Etapa 3 (D.figuras) e Fase EXT (D.figuras_ext), cada figura com a sua própria fonte (campo "fonte" de dados.js)
+    D.figuras.concat(D.figuras_ext).filter((f) => !chaves || chaves.includes(f.chave)).forEach((f) => {
       const fig = el("figure", {}, [el("img", { src: f.arquivo, alt: f.legenda, loading: "lazy" })]);
-      const cap = el("figcaption", { texto: f.legenda + ". Fonte: Elaboração própria com dados do IBGE/SIDRA (Tabela 1737). " });
+      const cap = el("figcaption", { texto: f.legenda + ". " + f.fonte + " " });
       if (comDownload) cap.appendChild(el("a", { href: f.arquivo, download: "", texto: "Baixar PNG" }));
       fig.appendChild(cap);
       alvo.appendChild(fig);
@@ -935,7 +937,58 @@
     $("aval2026-janela").onchange = desenharAval; $("aval2026-h").onchange = desenharAval; desenharAval();
   }
 
-  // ================================================================================ 11 e 12
+  // ================================================================================ 11. Principais conclusões (FINAL-4b, Passo 6)
+  // Tudo vem de D.conclusoes (exportado por sintese_conclusoes, a mesma fonte da frase da extensão em "Resposta")
+  // e dos blocos já exportados; nenhum número escrito aqui.
+  const hsLista = (lista) => L.juntarLista(lista.map(String));
+  const nomesFocus = (F) => L.juntarLista([...new Set(F.pares.map((p) => L.nomeExt(D, p.modelo, p.conjunto)))]);
+  function fraseExtensao() {
+    const E = D.conclusoes.extensao, F = D.conclusoes.focus_hmax;
+    return `Na extensão com o Focus e variáveis exógenas (DEC-026), o ARX teve RMSE menor que o AR-sazonal só em h = ${hsLista(E.h_arx_rmse_menor)}, com veredito pela DEC-016 (em h = ${D.horizontes[0]}, vale o alerta (i) sobre o Focus); em h = ${F.h}, o Focus teve RMSE menor que ${esc(nomesFocus(F))} nos ${F.n_vereditos} pares com veredito. Síntese em <a href="#conclusoes">Principais conclusões</a>.`;
+  }
+
+  function conclusoes() {
+    const C = D.conclusoes, Pm = C.primaria, E = C.extensao, F = C.focus_hmax, N = C.nov2026, P26 = C.periodo_2026;
+    const ml = E.ml_x_arx, H = D.horizontes;
+    const simplesI = D.ext_textos.alertas[0].simples.replace(/^\(i\)\s*/, "");
+    const nomeFocusPar = (p) => `${esc(L.nomeExt(D, p.modelo, p.conjunto))}, janela ${esc(nomeJ(p.janela))}`;
+    const cartoes = [
+      ["Disputa justa, sem vazamento", [
+        `<strong>${D.modelos.length}</strong> modelos, <strong>${H.length}</strong> horizontes (h = ${H[0]} a ${H[H.length - 1]} meses) e <strong>${D.janelas.length}</strong> janelas (${D.janelas.map((j) => esc(nomeJ(j))).join(" e ")}), nos mesmos ${L.fmtInt(D.alvos.length)} meses-alvo (${L.fmtMes(D.periodos.alvos[0])} a ${L.fmtMes(D.periodos.alvos[1])}).`,
+        "Cada previsão usa só a informação disponível na origem m(t): um rótulo de treino com mês-base m(s) só entra se m(s) + h ≤ m(t).",
+        `Detalhes em <a href="#previsao-feita">Como uma previsão é feita</a>.`]],
+      ["Machine learning × séries temporais", [
+        `Com a mesma informação univariada (só a história do IPCA), ${esc(L.juntarLista(Pm.modelos.map(nomeC)))} ficaram <strong>${esc(SEM)}</strong> em relação ao AR-sazonal nos <strong>${Pm.n_pares}</strong> pares da família primária (DEC-016).`,
+        `Razão RMSE / AR-sazonal entre <strong>${f3(Pm.razao_rmse_min)}</strong> e <strong>${f3(Pm.razao_rmse_max)}</strong> no recorte completo.`,
+        `Vereditos em <a href="#significancia">As diferenças são significativas?</a>.`]],
+      ["Informação econômica no curto prazo", [
+        `Com o Focus e variáveis exógenas (G1 e G2), o ARX teve RMSE menor que o AR-sazonal (G0), com veredito pela DEC-016, em h = ${hsLista(E.h_arx_rmse_menor)}; em h = ${hsLista(E.h_arx_sem_veredito)}: ${esc(SEM)}.`,
+        `Alerta (i) sobre o Focus em h = ${H[0]}: ${esc(simplesI)}.`,
+        `Com a mesma informação, Ridge, LASSO e Random Forest não tiveram veredito favorável contra o ARX: ${ml.n_vereditos} dos ${ml.n_pares} pares tiveram veredito, todos com RMSE menor do ARX.`,
+        `Detalhes em <a href="#variaveis-economicas">Extensão: Focus e variáveis exógenas</a>.`]],
+      [`Focus em h = ${F.h}`, [
+        `As expectativas do Focus tiveram RMSE menor que ${esc(nomesFocus(F))} nos <strong>${F.n_vereditos}</strong> pares com veredito pela DEC-016 em h = ${F.h}: ${F.pares.map(nomeFocusPar).join("; ")}.`,
+        `Nos outros ${F.n_pares - F.n_vereditos} pares com o Focus em h = ${F.h}: ${esc(SEM)}.`]],
+      [`${L.fmtMes(N.mes_alvo)} registrado antes do dado`, [
+        `A previsão de ${L.fmtMes(N.mes_alvo)} foi gravada no commit <code>${esc(N.commit_curto)}</code>, antes da divulgação do IBGE de ${L.fmtData(N.data_divulgacao)}; o IPCA observado foi <strong>${L.fmt(N.ipca_observado, 2)}%</strong>.`,
+        "Confronto descritivo de um único mês: sem teste estatístico e sem ordenação dos modelos.",
+        `Detalhes em <a href="#ano-2026">${esc($("t-ano-2026").textContent)}</a>.`]],
+      ["Limitações e trabalho futuro", [
+        "IBC-Br e EPU numa safra única revisada, sem vintages (alerta (ii)).",
+        `Avaliação de ${L.fmtPeriodo(P26.inicio, P26.fim)} curta e descritiva (${P26.n_alvos} alvos), sem teste e sem veredito.`,
+        "Intervalo de confiança de ΔMSE (precisão do resultado nulo): robustez futura.",
+        `Impacto por faixa de renda e por região: extensão futura (<a href="#extensao">Extensão futura: território e renda</a>).`]],
+    ];
+    const grade = $("cartoes-conclusoes"); grade.innerHTML = "";
+    cartoes.forEach(([titulo, itens], i) => {
+      const id = "conclusao-" + (i + 1);
+      grade.appendChild(el("div", { class: "c6 cartao leitura", id: id }));
+      leitura(id, titulo, itens);
+    });
+    $("links-conclusoes").innerHTML = `Repositório: <a href="${esc(C.repositorio)}" rel="noopener">${esc(C.repositorio)}</a> · Artigo final: <code>${esc(C.artigo)}</code> (caminho no repositório; o arquivo ainda não foi publicado no main).`;
+  }
+
+  // ================================================================================ 12 e 13
   function extensao() { $("aviso-extensao").textContent = D.aviso_extensao; }
 
   function reprodutibilidade() {
@@ -1137,6 +1190,6 @@
 
   identidade();
   navegacao();
-  resposta(); serie(); protocolo(); previsoes(); placar(); significancia(); diagnosticos(); ancora(); variaveisEconomicas(); ano2026(); extensao();
+  resposta(); serie(); protocolo(); previsoes(); placar(); significancia(); diagnosticos(); ancora(); variaveisEconomicas(); ano2026(); conclusoes(); extensao();
   reprodutibilidade(); sobre();
 })();

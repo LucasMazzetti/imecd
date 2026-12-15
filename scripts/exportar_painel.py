@@ -154,6 +154,9 @@ REFERENCIA_IBGE_NOV2026 = (
     f"Disponível em: {URL_IBGE_NOV2026}. Acesso em: 15 dez. 2026."
 )
 MESES_ABNT = ("jan.", "fev.", "mar.", "abr.", "maio", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez.")
+# Pedido FINAL-4b, Passo 6 (Opção C2): o artigo aparece só como caminho em texto até o FINAL-3 entrar no main
+ARTIGO_FINAL_PDF = "article/artigo_final.pdf"
+MESES_CURTOS = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 MODELOS_ML_EXT = ("ridge", "lasso", "rf")
 SCRIPT_FIGURAS_EXT = Path("scripts") / "ext_gerar_figuras.py"
 # Nomes da Semana 10 (t06/t07/t10) → códigos da Seção 6.4
@@ -471,6 +474,85 @@ def ano_2026(prospectiva: dict, diario: str) -> dict:
             "data_desenho": desenho, "commit_curto": str(prospectiva["commit_pre_divulgacao"])[:7]}
 
 
+def repositorio_readme(readme: str) -> str:
+    """URL do repositório público lida da linha ``**Repositório público:** https://github.com/…`` do README.
+
+    Levanta ``AssertionError`` se a linha não existir (o painel não inventa um endereço).
+    """
+    m = re.search(r"^[-*\s]*\*\*Repositório público:\*\*[ \t]*(https://github\.com/[\w.-]+/[\w-]+)\.?[ \t]*\r?$",
+                  readme, re.MULTILINE)
+    assert m, "README sem a linha **Repositório público:**"
+    return m.group(1)
+
+
+def periodo_dec027(diario: str) -> dict:
+    """Meses da avaliação descritiva de 2026 citados na DEC-027 ("já publicados (jan–out/2026)") em ``AAAA-MM``.
+
+    Levanta ``AssertionError`` se a DEC-027 não trouxer um único período nesse formato.
+    """
+    linha = [l for l in diario.splitlines() if l.startswith("| DEC-027 |")]
+    assert len(linha) == 1, "DEC-027 ausente ou repetida no diário"
+    achados = re.findall(r"já publicados \(([a-z]{3})–([a-z]{3})/(\d{4})\)", linha[0])
+    assert len(set(achados)) == 1, "DEC-027 sem um único período de meses já publicados"
+    ini, fim, ano = achados[0]
+    return {"inicio": f"{ano}-{MESES_CURTOS.index(ini) + 1:02d}", "fim": f"{ano}-{MESES_CURTOS.index(fim) + 1:02d}"}
+
+
+def sintese_conclusoes(dados: dict, diario: str, readme: str) -> dict:
+    """Fatos das "Principais conclusões" e da frase da extensão em "Resposta", tirados do que já está em ``dados``.
+
+    Nada é recalculado: reúne contagens e faixas de ``veredito_dec016``, ``metricas``, ``ext_resumo``,
+    ``ext_pares``, ``ext_prospectiva``, ``ext_ano2026`` e ``ext_avaliacao_2026``, mais o período da DEC-027,
+    a URL do repositório (README) e o caminho do artigo (``ARTIGO_FINAL_PDF``). Os ``assert`` garantem que as
+    frases do painel continuam verdadeiras: se um dado mudar e a frase deixar de valer, a exportação para.
+    """
+    sem = dados["dec016"]["sem_evidencia"]
+    # (2) família primária: Ridge e Random Forest × AR-sazonal, todos sem evidência de diferença
+    v = dados["veredito_dec016"]
+    modelos_ml = list(dict.fromkeys(r["modelo"] for r in v))
+    razoes = [r["RMSE_rel_ar"] for r in v]
+    completo = [r["RMSE_rel_ar"] for r in dados["metricas"] if r["recorte"] == "completo" and r["modelo"] in modelos_ml]
+    assert sorted(razoes) == sorted(completo), "razões da DEC-016 diferentes das métricas do recorte completo"
+    assert len(v) == len(modelos_ml) * len(dados["horizontes"]) * len(dados["janelas"])
+    n_sem = sum(r["veredito"] == sem for r in v)
+    assert n_sem == len(v), "família primária com veredito: a frase de 'sem evidência de diferença' não vale"
+    # (3) extensão: ARX × AR-sazonal só com RMSE menor do ARX; ML × ARX sem veredito favorável ao ML
+    r_ext = dados["ext_resumo"]
+    arx = r_ext["arx_x_ar_sazonal"]
+    assert arx and all(g["max"] < 1 for g in arx), "ARX × AR-sazonal com veredito e razão ≥ 1"
+    h_arx = [g["h"] for g in arx]
+    ml = r_ext["ml_x_arx_mesmo_conjunto"]
+    assert ml["n_vereditos_razao_abaixo_de_1"] == 0, "há veredito favorável a Ridge, LASSO ou Random Forest contra o ARX"
+    # (4) Focus em h = 12: os pares com veredito têm todos RMSE menor do Focus
+    h_max = max(dados["horizontes"])
+    focus = [p for p in dados["ext_pares"] if p["h"] == h_max and p["modelo_B"] == "focus"]
+    com_veredito = [p for p in focus if p["veredito"] != sem]
+    assert com_veredito and all(p["razao_rmse"] > 1 for p in com_veredito), "Focus em h máximo sem RMSE menor"
+    assert len(com_veredito) == len(r_ext["focus_h12"])
+    # (5) nov/2026 e (6) período descritivo de 2026
+    pro, a26 = dados["ext_prospectiva"], dados["ext_ano2026"]
+    periodo = periodo_dec027(diario)
+    n_alvos = {r["n_alvos"] for r in dados["ext_avaliacao_2026"]}
+    meses = int(periodo["fim"][5:]) - int(periodo["inicio"][5:]) + 1
+    assert n_alvos == {meses}, "número de alvos de ext_t01 diferente do período da DEC-027"
+    return {
+        "primaria": {"modelos": modelos_ml, "n_pares": len(v), "n_sem_evidencia": n_sem,
+                     "razao_rmse_min": min(razoes), "razao_rmse_max": max(razoes)},
+        "extensao": {"h_arx_rmse_menor": h_arx,
+                     "h_arx_sem_veredito": [h for h in dados["horizontes"] if h not in h_arx],
+                     "ml_x_arx": {"n_pares": ml["n_pares"], "n_vereditos": ml["n_vereditos"],
+                                  "n_favoraveis_ml": ml["n_vereditos_razao_abaixo_de_1"]}},
+        "focus_hmax": {"h": h_max, "n_pares": len(focus), "n_vereditos": len(com_veredito),
+                       "pares": [{"janela": p["janela"], "modelo": p["modelo_A"], "conjunto": p["conjunto_A"]}
+                                 for p in com_veredito]},
+        "nov2026": {"mes_alvo": pro["mes_alvo"], "commit_curto": a26["commit_curto"],
+                    "data_divulgacao": a26["data_divulgacao"], "ipca_observado": pro["ipca_observado"]},
+        "periodo_2026": {**periodo, "n_alvos": meses},
+        "repositorio": repositorio_readme(readme),
+        "artigo": ARTIGO_FINAL_PDF,
+    }
+
+
 def figuras_ext(raiz: Path = RAIZ) -> list[dict]:
     """As 3 figuras da Fase EXT para o painel: arquivo em ``figuras/``, legenda (título da figura) e fonte própria.
 
@@ -544,7 +626,7 @@ def montar_dados(fontes: dict, raiz: Path = RAIZ) -> dict:
     desc = fontes["s10_descritivas"].set_index(fontes["s10_descritivas"].columns[0])
     col_total = desc.columns[0]
     media_mes = fontes["s10_media_mes"].rename(columns={fontes["s10_media_mes"].columns[0]: "mes"})
-    return {
+    dados = {
         "versao": f"{NOME_SITE} (protocolo P3)",
         "identidade": identidade_site(fontes["readme"]),
         "seminario": roteiro_seminario(fontes["roteiro"]),
@@ -619,6 +701,9 @@ def montar_dados(fontes: dict, raiz: Path = RAIZ) -> dict:
         "figuras_ext": figuras_ext(raiz),
         "ext_cores": cores_ext(raiz),
     }
+    # Passo 6 do FINAL-4b: mesma fonte para "Principais conclusões" e para a frase da extensão em "Resposta"
+    dados["conclusoes"] = sintese_conclusoes(dados, fontes["diario"], fontes["readme"])
+    return dados
 
 
 # =============================================================================== conferência
@@ -678,6 +763,7 @@ def conferir_dados(dados: dict, fontes: dict, raiz: Path = RAIZ) -> None:
                                   check_dtype=False, check_exact=True)
     assert dados["ext_ano2026"] == ano_2026(pro, fontes["diario"])
     assert dados["ext_ano2026"]["referencia_ibge"] == REFERENCIA_IBGE_NOV2026
+    assert dados["conclusoes"] == sintese_conclusoes(dados, fontes["diario"], fontes["readme"])
     res = dados["ext_resumo"]
     assert res["n_pares"] == len(fontes["ext_t03"]) == sum(f["n_pares"] for f in res["por_familia"])
     assert res["n_vereditos"] == sum(f["n_vereditos"] for f in res["por_familia"]) == sum(

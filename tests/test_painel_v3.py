@@ -31,6 +31,10 @@ URL_IBGE_NOV2026 = ("https://ftp.ibge.gov.br/Precos_Indices_de_Precos_ao_Consumi
 # Título e subtítulo da seção #ano-2026, fixados pelo pedido; os dígitos deles são conferidos contra dados.js
 # em tests/test_painel_ext.py (test_titulo_e_subtitulo_de_2026_conferem_com_os_dados).
 TITULO_2026 = "2026: avaliação e previsão de nov/2026"
+# Endereço do repositório (Passo 6, Opção C2): lido do README pelo exportador e exibido em "Principais conclusões"
+URL_REPOSITORIO = "https://github.com/LucasMazzetti/imecd"
+ORDEM_SECOES = ["resposta", "serie", "previsao-feita", "previsoes", "placar", "significancia", "diagnosticos", "ancora",
+                "variaveis-economicas", "ano-2026", "conclusoes", "extensao", "reprodutibilidade", "sobre"]
 SUBTITULO_2026 = "Fora do recorte 2005–2025: avaliação descritiva e confronto prospectivo"
 
 
@@ -128,8 +132,9 @@ def test_sem_termos_proibidos_nem_cdn(arq: str) -> None:
     """Os arquivos do painel não contêm Bonferroni, Robustez V6, cinco dobras, chatgpt.site nem URLs externas.
 
     Permissão controlada: só ``dados.js`` pode ter a URL exata da divulgação do IBGE (``ftp.ibge.gov.br``), e só
-    dentro de ``ext_ano2026`` (a referência e o campo ``url_ibge``); qualquer outro endereço, inclusive outro
-    arquivo do mesmo servidor, continua proibido.
+    dentro de ``ext_ano2026`` (a referência e o campo ``url_ibge``), e a URL exata do repositório, só em
+    ``conclusoes.repositorio``. Qualquer outro endereço, inclusive outro arquivo dos mesmos servidores,
+    continua proibido.
     """
     texto = (DOCS / arq).read_text(encoding="utf-8")
     for termo in ("bonferroni", "robustez v6", "cinco dobras", "chatgpt.site"):
@@ -137,12 +142,14 @@ def test_sem_termos_proibidos_nem_cdn(arq: str) -> None:
     urls = set(re.findall(r"https?://[^\s\"'<>)]+", texto))
     # a referência termina em ".pdf." (ponto final da ABNT): o ponto não faz parte da URL
     urls = {u[:-1] if u.endswith(".") else u for u in urls}
-    permitidas = {"http://www.w3.org/2000/svg"} | ({URL_IBGE_NOV2026} if arq == "dados.js" else set())
+    permitidas = {"http://www.w3.org/2000/svg"} | ({URL_IBGE_NOV2026, URL_REPOSITORIO} if arq == "dados.js" else set())
     assert urls <= permitidas, urls
     if arq == "dados.js":
         assert texto.count("ftp.ibge.gov.br") == texto.count(URL_IBGE_NOV2026) == 2
         bloco = json.dumps(_dados()["ext_ano2026"], ensure_ascii=False)
         assert bloco.count(URL_IBGE_NOV2026) == 2
+        assert texto.count("github.com") == texto.count(URL_REPOSITORIO) == 1
+        assert _dados()["conclusoes"]["repositorio"] == URL_REPOSITORIO
     assert "@import" not in texto and "@font-face" not in texto
     assert not re.search(r"cdn\.[a-z0-9]|[a-z0-9]\.cdn\b|jsdelivr|unpkg|googleapis|cloudflare", texto, re.IGNORECASE)  # hosts de CDN
 
@@ -219,32 +226,32 @@ def test_extensao_com_selo_nao_avaliada() -> None:
 
 
 def test_secoes_na_ordem_pedida() -> None:
-    """A navegação lateral tem as 13 seções na ordem da arquitetura: ``variaveis-economicas`` e ``ano-2026``
-    (DEC-031) entre a âncora e a extensão futura, seguidas de "Sobre o estudo"; o corpo segue a mesma ordem."""
+    """A navegação lateral tem as 14 seções na ordem final: ``variaveis-economicas``, ``ano-2026`` (DEC-031) e
+    ``conclusoes`` (Passo 6) entre a âncora e a extensão futura, seguidas de "Sobre o estudo"; o corpo segue a
+    mesma ordem."""
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     nav = html.split("<nav>", 1)[1].split("</nav>", 1)[0]
-    ordem = ["resposta", "serie", "previsao-feita", "previsoes", "placar", "significancia", "diagnosticos", "ancora",
-             "variaveis-economicas", "ano-2026", "extensao", "reprodutibilidade", "sobre"]
-    assert re.findall(r'href="#([\w-]+)"', nav) == ordem and len(ordem) == 13
-    for secao in ordem:
+    assert re.findall(r'href="#([\w-]+)"', nav) == ORDEM_SECOES and len(ORDEM_SECOES) == 14
+    for secao in ORDEM_SECOES:
         assert f'<section id="{secao}" class="secao"' in html
-    assert re.findall(r'<section id="([\w-]+)" class="secao"', html) == ordem
-    assert "conclusoes" not in html   # Passo 6
+    assert re.findall(r'<section id="([\w-]+)" class="secao"', html) == ORDEM_SECOES
 
 
 def test_capturas_das_secoes() -> None:
-    """Se as capturas foram geradas, há uma por seção em 1920 px e em 390 px de largura."""
+    """Se as capturas foram geradas (``scripts/capturar_painel.py``), são exatamente 28: uma por seção do menu em
+    1920 × 1600 px e outra em 390 × 3600 px, com o número e o id da seção no nome, sem arquivos obsoletos."""
     pasta = DOCS / "capturas"
     if not pasta.exists():
         pytest.skip("capturas não geradas")
     from PIL import Image
 
-    arquivos = sorted(pasta.glob("*.png"))
-    assert len(arquivos) == 20
-    for arq in arquivos:
-        largura = int(arq.stem.rsplit("_", 1)[1])
-        with Image.open(arq) as img:
-            assert img.size[0] == largura, arq.name
+    esperados = {f"{i:02d}_{s}_{w}.png": (w, h) for i, s in enumerate(ORDEM_SECOES, start=1)
+                 for w, h in ((1920, 1600), (390, 3600))}
+    assert len(esperados) == 28
+    assert sorted(a.name for a in pasta.glob("*.png")) == sorted(esperados)
+    for nome, tamanho in esperados.items():
+        with Image.open(pasta / nome) as img:
+            assert img.size == tamanho, nome
 
 
 # ========================================================================= lógica JS via Node

@@ -140,9 +140,10 @@ def test_javascript_nao_decide_superioridade() -> None:
 
 # ============================================================================ página
 def test_pagina_estatica_offline_com_navegacao_v3() -> None:
-    """``index.html`` carrega só arquivos locais e tem as 13 seções do painel: as 10 do v3 (que substituem as 8 abas da
-    Seção 10.2), a "Extensão: Focus e variáveis exógenas" e a "2026: avaliação e previsão de nov/2026" da DEC-031
-    antes da extensão futura, e "Sobre o estudo". A referência do IBGE (com URL) só chega pela ``dados.js``."""
+    """``index.html`` carrega só arquivos locais e tem as 14 seções do painel: as 10 do v3 (que substituem as 8 abas da
+    Seção 10.2), a "Extensão: Focus e variáveis exógenas" e a "2026: avaliação e previsão de nov/2026" da DEC-031 e
+    as "Principais conclusões" (Passo 6) antes da extensão futura, e "Sobre o estudo". A referência do IBGE e o
+    endereço do repositório (com URL) só chegam pela ``dados.js``."""
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     assert re.findall(r'<script src="([^"]+)"', html) == ["dados.js", "caderno_logica.js", "caderno.js"]
     assert "http://" not in html and "https://" not in html
@@ -153,7 +154,7 @@ def test_pagina_estatica_offline_com_navegacao_v3() -> None:
     assert re.findall(r'<a href="#[\w-]+">([^<]+)</a>', nav) == [
         "Resposta", "A série do IPCA", "Como uma previsão é feita", "Previsões", "Placar",
         "As diferenças são significativas?", "Diagnósticos", "Âncora e histórico", "Extensão: Focus e variáveis exógenas",
-        "2026: avaliação e previsão de nov/2026", "Extensão futura: território e renda",
+        "2026: avaliação e previsão de nov/2026", "Principais conclusões", "Extensão futura: território e renda",
         "Reprodutibilidade e fontes", "Sobre o estudo"]
 
 

@@ -1,5 +1,6 @@
-"""Testes dos Passos 3 a 5 do Pedido FINAL-4b (DEC-031): dados da Fase EXT e de 2026 em ``docs/dados.js``
-e as seções ``#variaveis-economicas`` (Passo 4) e ``#ano-2026`` (Passo 5) do painel.
+"""Testes dos Passos 3 a 6 do Pedido FINAL-4b (DEC-031): dados da Fase EXT e de 2026 em ``docs/dados.js``,
+as seções ``#variaveis-economicas`` (Passo 4), ``#ano-2026`` (Passo 5) e ``#conclusoes`` (Passo 6), a frase
+da extensão em ``#resposta`` e as figuras com fonte própria na lista de download (Passo 6).
 
 Conferem que a DEC-031 entrou no diário só como linha nova (DEC-001 a DEC-030 intactas, DEC-020
 sem uso) e chegou a ``dados.js``; que o adendo da especificação mantém a linha 458 no item 14;
@@ -349,7 +350,7 @@ def test_secao_variaveis_economicas_no_html() -> None:
     assert '<h2 id="t-variaveis-economicas">Extensão: Focus e variáveis exógenas</h2>' in secao
     assert secao.index('id="alertas-ext"') < secao.index('id="frase-ext"') < secao.index('id="grafico-ext-razao"')
     assert 'class="regra" id="alertas-ext"' in secao and "<details>" in secao
-    assert "conclusoes" not in html   # Passo 6
+    assert html.index('<section id="variaveis-economicas"') < html.index('<section id="conclusoes"')   # Passo 6
 
 
 def test_js_da_secao_sem_numeros_digitados_nem_termos_vedados() -> None:
@@ -499,7 +500,7 @@ SUBTITULO_2026 = "Fora do recorte 2005–2025: avaliação descritiva e confront
 def _funcao_2026() -> str:
     """Corpo de ``ano2026`` em ``docs/caderno.js``, sem os comentários de linha."""
     js = (DOCS / "caderno.js").read_text(encoding="utf-8")
-    corpo = js.split("function ano2026()", 1)[1].split("function extensao()", 1)[0]
+    corpo = js.split("function ano2026()", 1)[1].split("const hsLista", 1)[0]
     return re.sub(r"^\s*//.*$", "", corpo, flags=re.MULTILINE)
 
 
@@ -555,7 +556,7 @@ def test_titulo_e_subtitulo_de_2026_conferem_com_os_dados(dados) -> None:
 
 def test_secao_ano_2026_no_html() -> None:
     """A seção fica entre ``#variaveis-economicas`` e ``#extensao``, com o subtítulo e o título pedidos, o bloco de
-    nov/2026 antes da avaliação descritiva, gráfico só no bloco de nov/2026 e sem ``#conclusoes``."""
+    nov/2026 antes da avaliação descritiva e gráfico só no bloco de nov/2026; ``#conclusoes`` vem logo depois."""
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     assert html.index('<section id="variaveis-economicas"') < html.index('<section id="ano-2026"') < html.index(
         '<section id="extensao"')
@@ -567,7 +568,8 @@ def test_secao_ano_2026_no_html() -> None:
     assert pos == sorted(pos)
     bloco2 = secao.split('id="frase-aval2026"', 1)[1]
     assert "grafico" not in bloco2 and "<svg" not in bloco2
-    assert "conclusoes" not in html
+    assert html.index('<section id="ano-2026"') < html.index('<section id="conclusoes"') < html.index(
+        '<section id="extensao"')
     repro = html.split('<section id="reprodutibilidade"', 1)[1].split("</section>", 1)[0]
     assert repro.index('id="referencia-ibge"') < repro.index('id="tabela-fontes"')
 
@@ -707,3 +709,207 @@ def html_unescape(s: str) -> str:
     import html as html_mod
 
     return html_mod.unescape(s)
+
+
+# ====================================================== Passo 6: #conclusoes, #resposta e figuras com fonte
+URL_REPOSITORIO = "https://github.com/LucasMazzetti/imecd"
+TITULOS_CONCLUSOES = ["Disputa justa, sem vazamento", "Machine learning × séries temporais",
+                      "Informação econômica no curto prazo", "Focus em h = 12", "nov/2026 registrado antes do dado",
+                      "Limitações e trabalho futuro"]
+
+
+def _funcao_conclusoes() -> str:
+    """Trecho de ``caderno.js`` com ``fraseExtensao`` e ``conclusoes`` (do ``const hsLista`` até ``extensao``), sem comentários."""
+    js = (DOCS / "caderno.js").read_text(encoding="utf-8")
+    corpo = js.split("const hsLista", 1)[1].split("function extensao()", 1)[0]
+    return re.sub(r"^\s*//.*$", "", corpo, flags=re.MULTILINE)
+
+
+def test_conclusoes_exportadas_conferem_com_contagem_independente(dados, csv, exp) -> None:
+    """``conclusoes`` em ``dados.js`` = ``sintese_conclusoes`` e bate com contagens feitas aqui sobre os CSVs, o
+    diário (DEC-027) e o README."""
+    c = dados["conclusoes"]
+    diario = (DOCS / "diario_decisoes.md").read_text(encoding="utf-8")
+    readme = (RAIZ / "README.md").read_text(encoding="utf-8")
+    assert c == exp.sintese_conclusoes(dados, diario, readme)
+    # (2) família primária: e3_t02 + e3_t01 pela DEC-016, já reexibidos em veredito_dec016
+    v = pd.DataFrame(dados["veredito_dec016"])
+    assert c["primaria"] == {"modelos": ["ridge", "rf"], "n_pares": 20, "n_sem_evidencia": 20,
+                             "razao_rmse_min": v["RMSE_rel_ar"].min(), "razao_rmse_max": v["RMSE_rel_ar"].max()}
+    # (3) ARX × AR-sazonal (G0) com veredito só em h = 1 e 2, todos com razão < 1; ML × ARX sem veredito pró-ML
+    t03 = csv["t03"]
+    arx = t03[(t03["modelo_A"] == "arx") & (t03["modelo_B"] == "ar_sazonal") & (t03["veredito"] != SEM)]
+    assert sorted(arx["h"].unique()) == c["extensao"]["h_arx_rmse_menor"] == [1, 2] and (arx["razao_rmse"] < 1).all()
+    assert c["extensao"]["h_arx_sem_veredito"] == [3, 6, 12]
+    mlx = t03[t03["modelo_A"].isin(["ridge", "lasso", "rf"]) & (t03["modelo_B"] == "arx")
+              & (t03["conjunto_A"] == t03["conjunto_B"])]
+    com = mlx[mlx["veredito"] != SEM]
+    assert c["extensao"]["ml_x_arx"] == {"n_pares": len(mlx), "n_vereditos": len(com), "n_favoraveis_ml": 0}
+    assert (com["razao_rmse"] > 1).all()
+    # (4) Focus em h = 12: 16 pares, 3 com veredito, todos com RMSE menor do Focus
+    f12 = t03[(t03["h"] == 12) & (t03["modelo_B"] == "focus")]
+    f12v = f12[f12["veredito"] != SEM]
+    assert (c["focus_hmax"]["h"], c["focus_hmax"]["n_pares"], c["focus_hmax"]["n_vereditos"]) == (12, len(f12), len(f12v))
+    assert (len(f12), len(f12v)) == (16, 3) and (f12v["razao_rmse"] > 1).all()
+    assert [(p["janela"], p["modelo"], p["conjunto"]) for p in c["focus_hmax"]["pares"]] == list(
+        zip(f12v["janela"], f12v["modelo_A"], f12v["conjunto_A"]))
+    # (5) nov/2026 e (6) período descritivo e links
+    assert c["nov2026"] == {"mes_alvo": "2026-11", "commit_curto": "946c81c", "data_divulgacao": "2026-12-11",
+                            "ipca_observado": 0.36}
+    assert c["periodo_2026"] == {"inicio": "2026-01", "fim": "2026-10", "n_alvos": 10}
+    assert "(jan–out/2026)" in next(l for l in diario.splitlines() if l.startswith("| DEC-027 |"))
+    assert c["repositorio"] == URL_REPOSITORIO and f"**Repositório público:** {URL_REPOSITORIO}." in readme
+    assert c["artigo"] == "article/artigo_final.pdf"
+    for termo in TERMOS_VEDADOS:
+        assert termo.lower() not in json.dumps(c, ensure_ascii=False).lower(), termo
+
+
+def test_sintese_conclusoes_recusa_frase_que_deixaria_de_valer(dados, exp) -> None:
+    """``sintese_conclusoes`` para a exportação se um veredito pró-ML aparecesse, se a família primária ganhasse
+    veredito ou se o Focus perdesse em h = 12; ``repositorio_readme`` e ``periodo_dec027`` exigem as linhas."""
+    import copy
+
+    diario = (DOCS / "diario_decisoes.md").read_text(encoding="utf-8")
+    readme = (RAIZ / "README.md").read_text(encoding="utf-8")
+    d = copy.deepcopy(dados)
+    d["ext_resumo"]["ml_x_arx_mesmo_conjunto"]["n_vereditos_razao_abaixo_de_1"] = 1
+    with pytest.raises(AssertionError):
+        exp.sintese_conclusoes(d, diario, readme)
+    d = copy.deepcopy(dados)
+    d["veredito_dec016"][0]["veredito"] = "rf supera ar_sazonal"
+    with pytest.raises(AssertionError):
+        exp.sintese_conclusoes(d, diario, readme)
+    d = copy.deepcopy(dados)
+    for p in d["ext_pares"]:
+        if p["h"] == 12 and p["modelo_B"] == "focus" and p["veredito"] != SEM:
+            p["razao_rmse"] = 0.9
+    with pytest.raises(AssertionError):
+        exp.sintese_conclusoes(d, diario, readme)
+    assert exp.repositorio_readme("- **Repositório público:** https://github.com/a/b.\n") == "https://github.com/a/b"
+    with pytest.raises(AssertionError):
+        exp.repositorio_readme("sem a linha")
+    assert exp.periodo_dec027("| DEC-027 | x | já publicados (fev–mai/2027): |") == {"inicio": "2027-02", "fim": "2027-05"}
+    with pytest.raises(AssertionError):
+        exp.periodo_dec027("| DEC-027 | x | sem período |")
+
+
+def test_js_conclusoes_e_resposta_sem_numeros_digitados() -> None:
+    """``fraseExtensao`` e ``conclusoes`` leem tudo de ``D.conclusoes`` (a mesma fonte), reaproveitam os cartões
+    ``c6 cartao leitura`` e não têm número, data, endereço nem termo vedado escritos no código."""
+    corpo = _funcao_conclusoes()
+    assert not re.search(r"\d+[.,]\d+", corpo), re.findall(r".{20}\d+[.,]\d+.{10}", corpo)
+    soltos = re.findall(r"(?<![\w#.-])\d{2,}(?!\w)", corpo)
+    assert soltos == [], soltos
+    for literal in ("20 pares", "0,36", "946c81c", "11/12", "jan–out", "h = 1 e", "h = 12",
+                    "github", "artigo_final", "1,009", "1,087"):
+        assert literal not in corpo, literal
+    assert not re.search(r"(?<![\w-])20\d\d", corpo), "ano escrito no código (fora de ids como ano-2026)"
+    for chave in ("D.conclusoes", "C.primaria", "C.extensao", "C.focus_hmax", "C.nov2026", "C.periodo_2026",
+                  "C.repositorio", "C.artigo", "L.fmtPeriodo", 'class: "c6 cartao leitura"', "leitura(id, titulo, itens)",
+                  'href="#conclusoes"', 'href="#extensao"', "D.ext_textos.alertas"):
+        assert chave in corpo, chave
+    assert corpo.index("function fraseExtensao()") < corpo.index("function conclusoes()")
+    js = (DOCS / "caderno.js").read_text(encoding="utf-8")
+    resposta = js.split("function resposta() {", 1)[1].split("\n  }\n", 1)[0]
+    assert '$("frase-resposta-extensao").innerHTML = fraseExtensao();' in resposta
+    for termo in TERMOS_VEDADOS:
+        assert termo.lower() not in corpo.lower(), termo
+    assert not RE_VEDADOS.search(corpo) and "supera" not in corpo and "melhor" not in corpo.lower()
+
+
+def test_figuras_com_fonte_individual_e_as_tres_da_extensao_no_download() -> None:
+    """``figuras()`` usa o campo ``fonte`` de cada figura e junta ``D.figuras_ext``: a fonte fixa do IBGE/SIDRA saiu
+    do código, e o subtítulo da lista não diz mais "do artigo" (a ``ext_f02`` saiu do PDF)."""
+    js = (DOCS / "caderno.js").read_text(encoding="utf-8")
+    corpo = js.split("function figuras(id, chaves, comDownload) {", 1)[1].split("\n  }\n", 1)[0]
+    assert "D.figuras.concat(D.figuras_ext)" in corpo and 'f.legenda + ". " + f.fonte + " "' in corpo
+    assert "IBGE/SIDRA" not in corpo
+    html = (DOCS / "index.html").read_text(encoding="utf-8")
+    assert "<h3>Figuras do estudo (download)</h3>" in html and "Figuras do artigo (download)" not in html
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js não instalado")
+def test_fmt_periodo_via_node(tmp_path: Path) -> None:
+    """``fmtPeriodo``: mesmo ano → "jan–out/2026"; anos diferentes → "nov/2025–fev/2026"."""
+    script = """
+const L = require(process.argv[2]);
+console.log(JSON.stringify([L.fmtPeriodo("2026-01", "2026-10"), L.fmtPeriodo("2025-11", "2026-02")]));
+"""
+    caminho = tmp_path / "periodo.js"
+    caminho.write_text(script, encoding="utf-8")
+    r = subprocess.run([NODE, str(caminho), str(DOCS / "caderno_logica.js")], capture_output=True, text=True,
+                       encoding="utf-8", check=True)
+    assert json.loads(r.stdout) == ["jan–out/2026", "nov/2025–fev/2026"]
+
+
+@pytest.fixture(scope="module")
+def dom_conclusoes() -> str:
+    """DOM do painel aberto em ``#conclusoes`` no Edge sem interface (pula se o Edge não existir)."""
+    edge = _edge()
+    if edge is None:
+        pytest.skip("Microsoft Edge não instalado")
+    url = (DOCS / "index.html").resolve().as_uri() + "#conclusoes"
+    r = subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+                        "--virtual-time-budget=10000", "--dump-dom", url],
+                       capture_output=True, timeout=180, encoding="utf-8", errors="replace")
+    return r.stdout
+
+
+def test_conclusoes_renderizadas_no_navegador(dom_conclusoes, dados) -> None:
+    """No Edge: os 6 cartões ``c6 cartao leitura`` na ordem aprovada, com os números de ``dados.js``, as remissões
+    internas e o fechamento com o repositório (link) e o caminho do artigo (texto)."""
+    dom = dom_conclusoes
+    secao = dom.split('<section id="conclusoes"', 1)[1].split("</section>", 1)[0]
+    assert 'class="secao ativa"' in secao[:120]
+    cartoes = re.findall(r'<div class="c6 cartao leitura" id="conclusao-\d"><h4>([^<]+)</h4>', secao)
+    assert [html_unescape(c) for c in cartoes] == TITULOS_CONCLUSOES
+    txt = _texto(secao)
+    for trecho in (
+        "7 modelos, 5 horizontes (h = 1 a 12 meses) e 2 janelas (expansiva e deslizante (96 meses))",
+        "só a informação disponível na origem m(t)",
+        f"Ridge e Random Forest ficaram {SEM} em relação ao AR-sazonal nos 20 pares da família primária (DEC-016)",
+        "Razão RMSE / AR-sazonal entre 1,009 e 1,087 no recorte completo",
+        "o ARX teve RMSE menor que o AR-sazonal (G0), com veredito pela DEC-016, em h = 1 e 2; em h = 3, 6 e 12: " + SEM,
+        "Alerta (i) sobre o Focus em h = 1:",
+        "Ridge, LASSO e Random Forest não tiveram veredito favorável contra o ARX: 5 dos 60 pares tiveram veredito, "
+        "todos com RMSE menor do ARX",
+        "As expectativas do Focus tiveram RMSE menor que ARX (G2) e Ridge (G2) nos 3 pares com veredito pela DEC-016 em "
+        "h = 12",
+        f"Nos outros 13 pares com o Focus em h = 12: {SEM}",
+        "foi gravada no commit 946c81c , antes da divulgação do IBGE de 11/12/2026; o IPCA observado foi 0,36%",
+        "Confronto descritivo de um único mês",
+        "IBC-Br e EPU numa safra única revisada, sem vintages (alerta (ii))",
+        "Avaliação de jan–out/2026 curta e descritiva (10 alvos)",
+        "Intervalo de confiança de ΔMSE (precisão do resultado nulo): robustez futura",
+        "Impacto por faixa de renda e por região: extensão futura",
+        "article/artigo_final.pdf",
+    ):
+        assert trecho in txt, trecho
+    for alvo in ("#previsao-feita", "#significancia", "#variaveis-economicas", "#ano-2026", "#extensao"):
+        assert f'href="{alvo}"' in secao, alvo
+    assert f'<a href="{URL_REPOSITORIO}" rel="noopener">{URL_REPOSITORIO}</a>' in secao
+    for termo in TERMOS_VEDADOS:
+        assert termo.lower() not in txt.lower(), termo
+    assert not re.search(r"\bven(ce|ceu|cem|cedor)\b|\bcausa|supera|melhor", txt, re.IGNORECASE)
+
+
+def test_resposta_e_download_renderizados_no_navegador(dom_conclusoes, dados) -> None:
+    """No Edge: a frase da extensão em ``#resposta`` (mesma fonte, com link para ``#conclusoes``) e as 9 figuras do
+    download, cada uma com a sua fonte; as figuras da seção da série continuam 2."""
+    dom = dom_conclusoes
+    frase = dom.split('id="frase-resposta-extensao">', 1)[1].split("</p>", 1)[0]
+    txt = _texto(frase)
+    assert ("o ARX teve RMSE menor que o AR-sazonal só em h = 1 e 2, com veredito pela DEC-016 (em h = 1, vale o "
+            "alerta (i) sobre o Focus); em h = 12, o Focus teve RMSE menor que ARX (G2) e Ridge (G2) nos 3 pares com "
+            "veredito") in txt
+    assert '<a href="#conclusoes">Principais conclusões</a>' in frase
+    download = dom.split('id="figuras-download"', 1)[1].split("</h3>", 1)[0]
+    legendas = [html_unescape(c) for c in re.findall(r"<figcaption>([^<]+)<a ", download)]
+    todas = dados["figuras"] + dados["figuras_ext"]
+    assert len(todas) == 9 and legendas == [f"{f['legenda']}. {f['fonte']} " for f in todas]
+    assert [f["chave"] for f in dados["figuras_ext"]] == ["ext_f01", "ext_f02", "ext_f03"]
+    for f in dados["figuras_ext"]:
+        assert f'src="{f["arquivo"]}"' in download and f['fonte'] != dados["figuras"][0]["fonte"]
+    assert download.count("Baixar PNG") == 9
+    serie = dom.split('id="figuras-serie"', 1)[1].split("</div>", 1)[0]
+    assert serie.count("<figure") == 2

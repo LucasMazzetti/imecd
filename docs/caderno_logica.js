@@ -333,6 +333,13 @@
     return saida;
   }
 
+  /** Período de meses: ("2026-01", "2026-10") → "jan–out/2026"; anos diferentes → "nov/2025–fev/2026". */
+  function fmtPeriodo(inicio, fim) {
+    const [ai, mi] = inicio.split("-").map(Number), [af, mf] = fim.split("-").map(Number);
+    if (ai === af) return MESES[mi - 1] + "–" + MESES[mf - 1] + "/" + af;
+    return fmtMes(inicio) + "–" + fmtMes(fim);
+  }
+
   /** Previsões de nov/2026 (ext_prospectiva) de uma janela, na ordem fixa dos modelos. */
   function prospectivaJanela(dados, janela) {
     return porModelo(dados, dados.ext_prospectiva.previsoes.filter((p) => p.janela === janela));
@@ -348,7 +355,7 @@
     linhasDM, casosPerdaAbsoluta, seriePrevisao, indiceMes, somarMeses, simularOrigem, janelaTreino, corDivergente,
     compararAncora, alternarModos, passoSeminario, sincronizarPasso, restaurarPasso, focoBarraSeminario, textoPassoSeminario,
     NOMES_EXT, nomeExt, metricaExt, parExt, vereditosExt, paresExt, horizontesFora, juntarLista,
-    ano, fmtData, fmtDataHora, porModelo, prospectivaJanela, avaliacao2026,
+    ano, fmtData, fmtDataHora, porModelo, prospectivaJanela, avaliacao2026, fmtPeriodo,
   };
   raiz.CadernoLogica = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
