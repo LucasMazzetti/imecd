@@ -146,6 +146,14 @@ COLUNAS_UNICAS_T04 = ("origem", "mes_alvo", "horizonte", "ipca_observado", "comm
                       "data_commit_pre_divulgacao", "sha256_prospectiva", "extracao_observado",
                       "sha256_extracao_observado", "nota")
 COLUNAS_MODELO_T04 = ("janela", "modelo", "ipca_previsto", "erro", "erro_absoluto")
+# Referência aprovada (Pedido FINAL-4b, Passo 5) da divulgação oficial do IPCA de nov/2026, texto literal
+URL_IBGE_NOV2026 = ("https://ftp.ibge.gov.br/Precos_Indices_de_Precos_ao_Consumidor/IPCA/Fasciculo_Indicadores_IBGE/"
+                    "ipca-inpc_202611caderno.pdf")
+REFERENCIA_IBGE_NOV2026 = (
+    "IBGE. Índice Nacional de Preços ao Consumidor Amplo – IPCA: novembro 2026. Rio de Janeiro: IBGE, 11 dez. 2026. "
+    f"Disponível em: {URL_IBGE_NOV2026}. Acesso em: 15 dez. 2026."
+)
+MESES_ABNT = ("jan.", "fev.", "mar.", "abr.", "maio", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez.")
 MODELOS_ML_EXT = ("ridge", "lasso", "rf")
 SCRIPT_FIGURAS_EXT = Path("scripts") / "ext_gerar_figuras.py"
 # Nomes da Semana 10 (t06/t07/t10) → códigos da Seção 6.4
@@ -428,8 +436,39 @@ def prospectiva_nov2026(t04: pd.DataFrame) -> dict:
         assert t04[c].nunique(dropna=False) == 1, f"ext_t04: {c} com mais de um valor"
     ordem = [(j, m) for j in JANELAS for m in MODELOS_P3]
     assert list(zip(t04["janela"], t04["modelo"])) == ordem, "ext_t04 fora da ordem fixa (janela × modelo do P3)"
+    assert np.allclose(t04["erro"], t04["ipca_observado"] - t04["ipca_previsto"]), "ext_t04: erro ≠ observado − previsto"
+    assert np.allclose(t04["erro_absoluto"], t04["erro"].abs()), "ext_t04: erro_absoluto ≠ |erro|"
     return {**{c: _nativo(t04[c].iloc[0]) for c in COLUNAS_UNICAS_T04},
             "previsoes": _registros(t04[list(COLUNAS_MODELO_T04)])}
+
+
+def ano_2026(prospectiva: dict, diario: str) -> dict:
+    """Datas e referência da seção "2026" do painel, lidas dos documentos (nada digitado no HTML/JS).
+
+    ``data_divulgacao``: a data citada na nota de ``ext_t04`` ("divulgação de AAAA-MM-DD");
+    ``data_desenho``: a data do desenho na linha da DEC-027 do diário ("desenho de DD/MM/AAAA");
+    ``commit_curto``: os 7 primeiros caracteres do commit anterior à divulgação; ``referencia_ibge``
+    e ``url_ibge``: a referência aprovada da divulgação oficial. Levanta ``AssertionError`` se a
+    referência não trouxer a mesma data da nota, se o commit não for anterior à divulgação ou se o
+    desenho não for anterior ao commit.
+    """
+    datas = re.findall(r"divulgação de (\d{4}-\d{2}-\d{2})", prospectiva["nota"])
+    assert len(set(datas)) == 1, "nota de ext_t04 sem uma única data de divulgação"
+    divulgacao = datas[0]
+    ano, mes, dia = (int(x) for x in divulgacao.split("-"))
+    assert f"{dia} {MESES_ABNT[mes - 1]} {ano}" in REFERENCIA_IBGE_NOV2026, "referência do IBGE com data diferente da nota"
+    assert f"Disponível em: {URL_IBGE_NOV2026}." in REFERENCIA_IBGE_NOV2026
+    assert URL_IBGE_NOV2026.startswith("https://ftp.ibge.gov.br/")
+    linha = [l for l in diario.splitlines() if l.startswith("| DEC-027 |")]
+    assert len(linha) == 1, "DEC-027 ausente ou repetida no diário"
+    desenhos = re.findall(r"desenho de (\d{2})/(\d{2})/(\d{4})", linha[0])
+    assert len(set(desenhos)) == 1, "DEC-027 sem uma única data de desenho"
+    d, m, a = desenhos[0]
+    desenho = f"{a}-{m}-{d}"
+    data_commit = str(prospectiva["data_commit_pre_divulgacao"])[:10]
+    assert desenho < data_commit < divulgacao, "ordem desenho < commit < divulgação não confere"
+    return {"referencia_ibge": REFERENCIA_IBGE_NOV2026, "url_ibge": URL_IBGE_NOV2026, "data_divulgacao": divulgacao,
+            "data_desenho": desenho, "commit_curto": str(prospectiva["commit_pre_divulgacao"])[:7]}
 
 
 def figuras_ext(raiz: Path = RAIZ) -> list[dict]:
@@ -574,6 +613,7 @@ def montar_dados(fontes: dict, raiz: Path = RAIZ) -> dict:
         "ext_pares": _registros(fontes["ext_t03"]),
         "ext_resumo": resumo_ext(fontes["ext_t02"], fontes["ext_t03"]),
         "ext_prospectiva": prospectiva_nov2026(fontes["ext_t04"]),
+        "ext_ano2026": ano_2026(prospectiva_nov2026(fontes["ext_t04"]), fontes["diario"]),
         "ext_textos": {"alertas": alertas_ext(fontes["ext_t03"]), "prefixo_simples": PREFIXO_SIMPLES,
                        "referencia_razao": LEGENDA_REFERENCIA_RAZAO},
         "figuras_ext": figuras_ext(raiz),
@@ -636,6 +676,8 @@ def conferir_dados(dados: dict, fontes: dict, raiz: Path = RAIZ) -> None:
     assert all(pro[c] == _nativo(t04[c].iloc[0]) for c in COLUNAS_UNICAS_T04)
     pd.testing.assert_frame_equal(pd.DataFrame(pro["previsoes"]), t04[list(COLUNAS_MODELO_T04)].reset_index(drop=True),
                                   check_dtype=False, check_exact=True)
+    assert dados["ext_ano2026"] == ano_2026(pro, fontes["diario"])
+    assert dados["ext_ano2026"]["referencia_ibge"] == REFERENCIA_IBGE_NOV2026
     res = dados["ext_resumo"]
     assert res["n_pares"] == len(fontes["ext_t03"]) == sum(f["n_pares"] for f in res["por_familia"])
     assert res["n_vereditos"] == sum(f["n_vereditos"] for f in res["por_familia"]) == sum(

@@ -24,6 +24,14 @@ RAIZ = Path(__file__).resolve().parents[1]
 DOCS = RAIZ / "docs"
 ARQUIVOS_PAINEL = ("index.html", "caderno.css", "caderno.js", "caderno_logica.js", "dados.js")
 NODE = shutil.which("node")
+# Única URL externa admitida (Pedido FINAL-4b, Passo 5): a divulgação oficial do IBGE, só como texto da referência
+# em dados.js (nunca carregada pela página). CDNs e qualquer outro endereço continuam bloqueados.
+URL_IBGE_NOV2026 = ("https://ftp.ibge.gov.br/Precos_Indices_de_Precos_ao_Consumidor/IPCA/Fasciculo_Indicadores_IBGE/"
+                    "ipca-inpc_202611caderno.pdf")
+# Título e subtítulo da seção #ano-2026, fixados pelo pedido; os dígitos deles são conferidos contra dados.js
+# em tests/test_painel_ext.py (test_titulo_e_subtitulo_de_2026_conferem_com_os_dados).
+TITULO_2026 = "2026: avaliação e previsão de nov/2026"
+SUBTITULO_2026 = "Fora do recorte 2005–2025: avaliação descritiva e confronto prospectivo"
 
 
 def _dados() -> dict:
@@ -117,13 +125,26 @@ def test_literatura_sem_itens_nao_verificados(dados) -> None:
 # ======================================================================== conteúdo proibido
 @pytest.mark.parametrize("arq", ARQUIVOS_PAINEL)
 def test_sem_termos_proibidos_nem_cdn(arq: str) -> None:
-    """Os arquivos do painel não contêm Bonferroni, Robustez V6, cinco dobras, chatgpt.site nem URLs externas."""
+    """Os arquivos do painel não contêm Bonferroni, Robustez V6, cinco dobras, chatgpt.site nem URLs externas.
+
+    Permissão controlada: só ``dados.js`` pode ter a URL exata da divulgação do IBGE (``ftp.ibge.gov.br``), e só
+    dentro de ``ext_ano2026`` (a referência e o campo ``url_ibge``); qualquer outro endereço, inclusive outro
+    arquivo do mesmo servidor, continua proibido.
+    """
     texto = (DOCS / arq).read_text(encoding="utf-8")
     for termo in ("bonferroni", "robustez v6", "cinco dobras", "chatgpt.site"):
         assert termo not in texto.lower(), termo
     urls = set(re.findall(r"https?://[^\s\"'<>)]+", texto))
-    assert urls <= {"http://www.w3.org/2000/svg"}, urls
+    # a referência termina em ".pdf." (ponto final da ABNT): o ponto não faz parte da URL
+    urls = {u[:-1] if u.endswith(".") else u for u in urls}
+    permitidas = {"http://www.w3.org/2000/svg"} | ({URL_IBGE_NOV2026} if arq == "dados.js" else set())
+    assert urls <= permitidas, urls
+    if arq == "dados.js":
+        assert texto.count("ftp.ibge.gov.br") == texto.count(URL_IBGE_NOV2026) == 2
+        bloco = json.dumps(_dados()["ext_ano2026"], ensure_ascii=False)
+        assert bloco.count(URL_IBGE_NOV2026) == 2
     assert "@import" not in texto and "@font-face" not in texto
+    assert not re.search(r"cdn\.[a-z0-9]|[a-z0-9]\.cdn\b|jsdelivr|unpkg|googleapis|cloudflare", texto, re.IGNORECASE)  # hosts de CDN
 
 
 def test_nota_de_sensibilidade_cita_a_dec016_completa(dados) -> None:
@@ -171,11 +192,18 @@ def test_sem_linguagem_de_vencedor(arq: str) -> None:
 
 
 def test_html_sem_numeros_de_resultado_escritos_a_mao() -> None:
-    """No texto visível do HTML só há identificadores (DEC-0NN, Tabela 1737, P3, v3, e3_tNN), nunca resultados."""
+    """No texto visível do HTML só há identificadores (DEC-0NN, Tabela 1737, P3, v3, e3_tNN), nunca resultados.
+
+    Permissão controlada: o título (no menu e no ``h2``) e o subtítulo exatos da seção ``#ano-2026``, fixados
+    pelo pedido; cada um aparece no número exato de vezes esperado, e os seus dígitos são conferidos contra
+    ``dados.js`` em ``tests/test_painel_ext.py``.
+    """
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     corpo = re.sub(r"<!--.*?-->", "", html, flags=re.DOTALL)
     corpo = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", corpo, flags=re.DOTALL)
     visivel = re.sub(r"<[^>]+>", " ", corpo)
+    assert visivel.count(TITULO_2026) == 2 and visivel.count(SUBTITULO_2026) == 1
+    visivel = visivel.replace(TITULO_2026, " ").replace(SUBTITULO_2026, " ")
     permitidos = re.compile(r"DEC-0\d\d|Tabela 1737|\bP3\b|\bv3\b|e3_t0\d|Etapa \d|Semana 10|SHA-256|\(P\)")
     resto = permitidos.sub(" ", visivel)
     assert not re.findall(r"\d", resto), re.findall(r".{20}\d.{10}", resto)
@@ -191,15 +219,17 @@ def test_extensao_com_selo_nao_avaliada() -> None:
 
 
 def test_secoes_na_ordem_pedida() -> None:
-    """A navegação lateral tem as seções do painel v3 na ordem da arquitetura, com ``variaveis-economicas`` (DEC-031)
-    entre a âncora e a extensão futura, seguidas de "Sobre o estudo"."""
+    """A navegação lateral tem as 13 seções na ordem da arquitetura: ``variaveis-economicas`` e ``ano-2026``
+    (DEC-031) entre a âncora e a extensão futura, seguidas de "Sobre o estudo"; o corpo segue a mesma ordem."""
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     nav = html.split("<nav>", 1)[1].split("</nav>", 1)[0]
-    assert re.findall(r'href="#([\w-]+)"', nav) == ["resposta", "serie", "previsao-feita", "previsoes", "placar",
-                                                     "significancia", "diagnosticos", "ancora", "variaveis-economicas", "extensao",
-                                                     "reprodutibilidade", "sobre"]
-    for secao in re.findall(r'href="#([\w-]+)"', nav):
+    ordem = ["resposta", "serie", "previsao-feita", "previsoes", "placar", "significancia", "diagnosticos", "ancora",
+             "variaveis-economicas", "ano-2026", "extensao", "reprodutibilidade", "sobre"]
+    assert re.findall(r'href="#([\w-]+)"', nav) == ordem and len(ordem) == 13
+    for secao in ordem:
         assert f'<section id="{secao}" class="secao"' in html
+    assert re.findall(r'<section id="([\w-]+)" class="secao"', html) == ordem
+    assert "conclusoes" not in html   # Passo 6
 
 
 def test_capturas_das_secoes() -> None:

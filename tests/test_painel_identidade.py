@@ -199,18 +199,26 @@ def test_autor_vazio_nao_copia_a_linha_seguinte(exp, readme) -> None:
 
 
 def test_titulos_das_extensoes_iguais_no_menu_e_no_h2(html) -> None:
-    """As duas extensões têm o mesmo título no menu e no ``h2`` (o Modo Seminário acha a seção pelo ``h2``).
+    """As seções da DEC-031 e a extensão futura têm o mesmo título no menu e no ``h2`` (o Modo Seminário acha a
+    seção pelo ``h2``).
 
-    ``#variaveis-economicas`` (DEC-031) vem logo antes de ``#extensao``, que passa a ser a "Extensão futura".
+    Ordem: ``#ancora``, ``#variaveis-economicas``, ``#ano-2026`` e ``#extensao`` (a "Extensão futura"), seguidas.
+    O subtítulo ``.sobre`` de ``#ano-2026`` é o pedido, e a seção não ganhou estilo, cor ou fonte próprios.
     """
     nav = html.split("<nav>", 1)[1].split("</nav>", 1)[0]
     menu = dict(re.findall(r'<a href="#([\w-]+)">([^<]+)</a>', nav))
     for secao, titulo in (("variaveis-economicas", "Extensão: Focus e variáveis exógenas"),
+                          ("ano-2026", "2026: avaliação e previsão de nov/2026"),
                           ("extensao", "Extensão futura: território e renda")):
         assert menu[secao] == titulo
         assert f'<h2 id="t-{secao}">{titulo}</h2>' in html
     ids = list(menu)
-    assert ids.index("variaveis-economicas") == ids.index("ancora") + 1 == ids.index("extensao") - 1
+    a = ids.index("ancora")
+    assert ids[a:a + 4] == ["ancora", "variaveis-economicas", "ano-2026", "extensao"]
+    secao = html.split('<section id="ano-2026" class="secao" aria-labelledby="t-ano-2026">', 1)[1].split("</section>", 1)[0]
+    assert secao.lstrip().startswith(
+        '<p class="sobre">Fora do recorte 2005–2025: avaliação descritiva e confronto prospectivo</p>')
+    assert "style=" not in secao and "<style" not in secao
 
 
 def test_sobre_descreve_holm_por_familia_janela_e_horizonte() -> None:

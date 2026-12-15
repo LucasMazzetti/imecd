@@ -1,4 +1,5 @@
-"""Testes do Passo 3 do Pedido FINAL-4b (DEC-031): dados da Fase EXT e de 2026 em ``docs/dados.js``.
+"""Testes dos Passos 3 a 5 do Pedido FINAL-4b (DEC-031): dados da Fase EXT e de 2026 em ``docs/dados.js``
+e as seções ``#variaveis-economicas`` (Passo 4) e ``#ano-2026`` (Passo 5) do painel.
 
 Conferem que a DEC-031 entrou no diário só como linha nova (DEC-001 a DEC-030 intactas, DEC-020
 sem uso) e chegou a ``dados.js``; que o adendo da especificação mantém a linha 458 no item 14;
@@ -259,7 +260,7 @@ def test_figuras_ext_com_fonte_propria_e_copiadas(dados, exp) -> None:
 def test_textos_novos_sem_termos_proibidos(dados) -> None:
     """Resumo, textos, prospectiva, figuras e a linha da DEC-031 sem termos vedados nem linguagem causal."""
     blocos = [json.dumps(dados[k], ensure_ascii=False) for k in ("ext_resumo", "ext_textos", "ext_prospectiva",
-                                                                 "figuras_ext")]
+                                                                 "figuras_ext", "ext_ano2026")]
     diario = (DOCS / "diario_decisoes.md").read_text(encoding="utf-8")
     blocos.append(next(l for l in diario.splitlines() if l.startswith("| DEC-031 |")))
     for texto in blocos:
@@ -335,7 +336,7 @@ def test_cores_ext_iguais_as_das_figuras(dados, exp) -> None:
 def _funcao_js() -> str:
     """Corpo de ``variaveisEconomicas`` em ``docs/caderno.js``."""
     js = (DOCS / "caderno.js").read_text(encoding="utf-8")
-    return js.split("function variaveisEconomicas()", 1)[1].split("function extensao()", 1)[0]
+    return js.split("function variaveisEconomicas()", 1)[1].split("function ano2026()", 1)[0]
 
 
 def test_secao_variaveis_economicas_no_html() -> None:
@@ -348,7 +349,7 @@ def test_secao_variaveis_economicas_no_html() -> None:
     assert '<h2 id="t-variaveis-economicas">Extensão: Focus e variáveis exógenas</h2>' in secao
     assert secao.index('id="alertas-ext"') < secao.index('id="frase-ext"') < secao.index('id="grafico-ext-razao"')
     assert 'class="regra" id="alertas-ext"' in secao and "<details>" in secao
-    assert "ano-2026" not in html and "conclusoes" not in html   # Passos 5 e 6
+    assert "conclusoes" not in html   # Passo 6
 
 
 def test_js_da_secao_sem_numeros_digitados_nem_termos_vedados() -> None:
@@ -483,3 +484,226 @@ def test_extensao_futura_renderizada_com_selo(dom) -> None:
     assert "Extensão futura: território e renda" in secao and "Extensão exploratória — não avaliada" in secao
     assert "Pesos ilustrativos" in _texto(secao)
     assert re.search(r'id="frase-reprodutibilidade">Todos os números', dom)   # funções depois da seção nova rodaram
+
+
+# ====================================================== Passo 5: seção #ano-2026 (avaliação e nov/2026)
+REFERENCIA_IBGE = (
+    "IBGE. Índice Nacional de Preços ao Consumidor Amplo – IPCA: novembro 2026. Rio de Janeiro: IBGE, 11 dez. 2026. "
+    "Disponível em: https://ftp.ibge.gov.br/Precos_Indices_de_Precos_ao_Consumidor/IPCA/Fasciculo_Indicadores_IBGE/"
+    "ipca-inpc_202611caderno.pdf. Acesso em: 15 dez. 2026."
+)
+TITULO_2026 = "2026: avaliação e previsão de nov/2026"
+SUBTITULO_2026 = "Fora do recorte 2005–2025: avaliação descritiva e confronto prospectivo"
+
+
+def _funcao_2026() -> str:
+    """Corpo de ``ano2026`` em ``docs/caderno.js``, sem os comentários de linha."""
+    js = (DOCS / "caderno.js").read_text(encoding="utf-8")
+    corpo = js.split("function ano2026()", 1)[1].split("function extensao()", 1)[0]
+    return re.sub(r"^\s*//.*$", "", corpo, flags=re.MULTILINE)
+
+
+def test_ano_2026_exportado_com_referencia_e_datas_dos_documentos(dados, exp) -> None:
+    """``ext_ano2026``: referência aprovada literal, URL oficial, divulgação lida da nota de ``ext_t04``, desenho lido
+    da DEC-027 e o commit curto; a ordem é desenho < commit < divulgação."""
+    a, p = dados["ext_ano2026"], dados["ext_prospectiva"]
+    diario = (DOCS / "diario_decisoes.md").read_text(encoding="utf-8")
+    assert a == exp.ano_2026(p, diario)
+    assert a["referencia_ibge"] == REFERENCIA_IBGE == exp.REFERENCIA_IBGE_NOV2026
+    assert a["url_ibge"] in a["referencia_ibge"] and a["url_ibge"].startswith("https://ftp.ibge.gov.br/")
+    assert a["data_divulgacao"] == "2026-12-11" and f"divulgação de {a['data_divulgacao']}" in p["nota"]
+    linha_027 = next(l for l in diario.splitlines() if l.startswith("| DEC-027 |"))
+    assert a["data_desenho"] == "2026-11-25" and "desenho de 25/11/2026" in linha_027
+    assert a["commit_curto"] == p["commit_pre_divulgacao"][:7] == "946c81c"
+    assert a["data_desenho"] < p["data_commit_pre_divulgacao"][:10] < a["data_divulgacao"]
+
+
+def test_ano_2026_sintetico_recusa_datas_incoerentes(exp) -> None:
+    """``ano_2026`` recusa nota sem data, data da nota diferente da referência, commit depois da divulgação e
+    diário sem a data do desenho na DEC-027."""
+    diario = "| DEC-027 | 2026-12-08 | x | y | z | desenho de 25/11/2026. |\n"
+    p = {"nota": "antes da divulgação de 2026-12-11.", "commit_pre_divulgacao": "abcdef0123",
+         "data_commit_pre_divulgacao": "2026-12-09T01:19:12-03:00"}
+    assert exp.ano_2026(p, diario)["commit_curto"] == "abcdef0"
+    for nota in ("sem data", "antes da divulgação de 2026-12-12."):
+        with pytest.raises(AssertionError):
+            exp.ano_2026({**p, "nota": nota}, diario)
+    with pytest.raises(AssertionError):
+        exp.ano_2026({**p, "data_commit_pre_divulgacao": "2026-12-11T09:00:00-03:00"}, diario)
+    with pytest.raises(AssertionError):
+        exp.ano_2026(p, diario.replace("desenho de 25/11/2026", "desenho"))
+
+
+def test_prospectiva_recusa_erro_fora_da_definicao(exp, csv) -> None:
+    """``prospectiva_nov2026`` exige erro = observado − previsto e erro absoluto = |erro|."""
+    t04 = csv["t04"].copy()
+    t04["erro"] = -t04["erro"]
+    with pytest.raises(AssertionError):
+        exp.prospectiva_nov2026(t04)
+
+
+def test_titulo_e_subtitulo_de_2026_conferem_com_os_dados(dados) -> None:
+    """Os únicos dígitos admitidos no HTML da seção (título e subtítulo pedidos) batem com ``dados.js``: o mês-alvo
+    da prospectiva e os anos do recorte da série."""
+    p, serie = dados["ext_prospectiva"], dados["periodos"]["serie"]
+    meses = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+    ano, mes = p["mes_alvo"].split("-")
+    assert TITULO_2026 == f"{ano}: avaliação e previsão de {meses[int(mes) - 1]}/{ano}"
+    assert SUBTITULO_2026 == (f"Fora do recorte {serie[0][:4]}–{serie[1][:4]}: avaliação descritiva e "
+                              "confronto prospectivo")
+
+
+def test_secao_ano_2026_no_html() -> None:
+    """A seção fica entre ``#variaveis-economicas`` e ``#extensao``, com o subtítulo e o título pedidos, o bloco de
+    nov/2026 antes da avaliação descritiva, gráfico só no bloco de nov/2026 e sem ``#conclusoes``."""
+    html = (DOCS / "index.html").read_text(encoding="utf-8")
+    assert html.index('<section id="variaveis-economicas"') < html.index('<section id="ano-2026"') < html.index(
+        '<section id="extensao"')
+    secao = html.split('<section id="ano-2026"', 1)[1].split("</section>", 1)[0]
+    assert f'<p class="sobre">{SUBTITULO_2026}</p>' in secao and f'<h2 id="t-ano-2026">{TITULO_2026}</h2>' in secao
+    ordem = ["frase-nov2026", "tabela-hashes-nov2026", "nota-nov2026", "grafico-nov2026", "tabela-nov2026",
+             "frase-aval2026", "aval2026-janela", "aval2026-h", "tabela-aval2026"]
+    pos = [secao.index(f'id="{i}"') for i in ordem]
+    assert pos == sorted(pos)
+    bloco2 = secao.split('id="frase-aval2026"', 1)[1]
+    assert "grafico" not in bloco2 and "<svg" not in bloco2
+    assert "conclusoes" not in html
+    repro = html.split('<section id="reprodutibilidade"', 1)[1].split("</section>", 1)[0]
+    assert repro.index('id="referencia-ibge"') < repro.index('id="tabela-fontes"')
+
+
+def test_js_ano2026_sem_numeros_sem_destaque_cor_unica_e_ordem_fixa() -> None:
+    """``ano2026`` lê tudo de ``dados.js``: nenhum número ou data digitado, nenhum destaque, nenhuma ordenação,
+    uma única cor para todas as barras e os modelos sempre na ordem de ``D.modelos``."""
+    corpo = _funcao_2026()
+    assert not re.search(r"\d+[.,]\d+", corpo), re.findall(r".{20}\d+[.,]\d+.{10}", corpo)
+    # números de dois ou mais dígitos fora de identificadores (ids, chaves e "SHA-256")
+    soltos = re.findall(r"(?<![\w#.-])\d{2,}(?!\w)", corpo)
+    assert soltos == [], soltos
+    for literal in ("0,36", "0.36", "946c81c", "09/12", "11/12", "25/11", "01:19", "-03:00", "2005", "2025",
+                    "\"2026", "/2026", "nov/", "out/", "10 alvos", "7 modelos", "ftp.ibge", "IBGE, 11"):
+        assert literal not in corpo, literal
+    for chave in ("D.ext_prospectiva", "D.ext_ano2026", "D.ext_avaliacao_2026", "D.fontes_ext", "D.modelos",
+                  "L.prospectivaJanela", "L.avaliacao2026", "L.fmtDataHora", "L.fmtData", "P.nota",
+                  "A.referencia_ibge", "A.data_desenho", "A.data_divulgacao", "A.commit_curto"):
+        assert chave in corpo, chave
+    assert "destaque" not in corpo and ".sort(" not in corpo and "Math.min" not in corpo and "Math.max" not in corpo
+    assert "reduce(" not in corpo and "D.cores" not in corpo
+    series = corpo.split('graficoBarras("grafico-nov2026"', 1)[1].split("dica:", 1)[0]
+    assert series.count("cor: D.cor_observado") == 1 and "grupos: D.modelos.map(nomeC)" in series
+    for termo in TERMOS_VEDADOS:
+        assert termo.lower() not in corpo.lower(), termo
+    assert not RE_VEDADOS.search(corpo) and "supera" not in corpo and "melhor" not in corpo.lower()
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js não instalado")
+def test_logica_2026_via_node(tmp_path: Path, dados, csv) -> None:
+    """``ano``, ``fmtData``, ``fmtDataHora``, ``porModelo``, ``prospectivaJanela`` e ``avaliacao2026``: datas no formato
+    brasileiro e linhas sempre na ordem fixa dos modelos (mesmo com a entrada embaralhada)."""
+    script = """
+globalThis.window = globalThis;
+require(process.argv[2]);
+const L = require(process.argv[3]);
+const D = window.DADOS_CADERNO;
+const erros = [];
+for (const f of [() => L.fmtData("11/12/2026"), () => L.fmtDataHora("2026-12-09 01:19"),
+                 () => L.porModelo(D, D.ext_prospectiva.previsoes),
+                 () => L.porModelo(D, D.ext_prospectiva.previsoes.slice(1, 7))]) {
+  try { f(); erros.push(null); } catch (e) { erros.push(String(e)); }
+}
+const embaralhadas = D.ext_prospectiva.previsoes.filter((p) => p.janela === "expansiva").slice().reverse();
+console.log(JSON.stringify({
+  ano: L.ano("2005-01"), data: L.fmtData("2026-12-11"), dh: L.fmtDataHora(D.ext_prospectiva.data_commit_pre_divulgacao),
+  ordem: L.porModelo(D, embaralhadas).map((p) => p.modelo),
+  pro: D.janelas.map((j) => L.prospectivaJanela(D, j).map((p) => [p.modelo, p.ipca_previsto, p.erro])),
+  aval: L.avaliacao2026(D, "deslizante96", 12).map((r) => [r.modelo, r.RMSE, r.MAE, r.razao_RMSE_ingenuo]),
+  erros,
+}));
+"""
+    caminho = tmp_path / "teste_2026.js"
+    caminho.write_text(script, encoding="utf-8")
+    r = subprocess.run([NODE, str(caminho), str(DOCS / "dados.js"), str(DOCS / "caderno_logica.js")],
+                       capture_output=True, text=True, encoding="utf-8", check=True)
+    out = json.loads(r.stdout)
+    assert out["ano"] == "2005" and out["data"] == "11/12/2026"
+    assert out["dh"] == {"data": "09/12/2026", "hora": "01:19", "fuso": "-03:00"}
+    assert out["ordem"] == dados["modelos"]
+    t04 = csv["t04"]
+    for j, linhas in zip(dados["janelas"], out["pro"]):
+        g = t04[t04["janela"] == j]
+        assert linhas == [[m, prev, e] for m, prev, e in zip(g["modelo"], g["ipca_previsto"], g["erro"])]
+        assert [l[0] for l in linhas] == dados["modelos"]
+    t01 = csv["t01"]
+    g = t01[(t01["janela"] == "deslizante96") & (t01["h"] == 12)]
+    assert out["aval"] == g[["modelo", "RMSE", "MAE", "razao_RMSE_ingenuo"]].values.tolist()
+    assert out["erros"][0] and out["erros"][1]
+    assert "Linhas com modelo fora" in out["erros"][2] or "repetido" in out["erros"][2]
+    assert "ausente ou repetido" in out["erros"][3]
+
+
+@pytest.fixture(scope="module")
+def dom_2026() -> str:
+    """DOM do painel aberto em ``#ano-2026`` no Edge sem interface (pula se o Edge não existir)."""
+    edge = _edge()
+    if edge is None:
+        pytest.skip("Microsoft Edge não instalado")
+    url = (DOCS / "index.html").resolve().as_uri() + "#ano-2026"
+    r = subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+                        "--virtual-time-budget=10000", "--dump-dom", url],
+                       capture_output=True, timeout=180, encoding="utf-8", errors="replace")
+    return r.stdout
+
+
+def test_ano_2026_renderizado_no_navegador(dom_2026, dados) -> None:
+    """No Edge: o texto do registro anterior à divulgação, a nota literal seguida da fonte do IBGE, 14 barras numa
+    única cor na ordem fixa, tabelas sem destaque e na ordem fixa, e a avaliação descritiva sem gráfico."""
+    dom = dom_2026
+    secao = dom.split('id="ano-2026"', 1)[1].split("</section>", 1)[0]
+    assert 'class="secao ativa"' in dom.split('id="ano-2026"', 1)[0][-80:] + secao[:80]
+    txt = _texto(secao)
+    p, a = dados["ext_prospectiva"], dados["ext_ano2026"]
+    assert ("A previsão de nov/2026 (origem out/2026, h = 1) dos 7 modelos foi registrada no commit 946c81c em "
+            "09/12/2026 às 01:19 (-03:00), antes da divulgação oficial do IBGE em 11/12/2026") in txt
+    assert re.search(r"O IPCA observado foi 0,36% ?\.", txt)   # o valor fica em <strong>, daí o espaço opcional
+    assert p["sha256_prospectiva"] in txt and p["sha256_extracao_observado"] in txt
+    assert txt.index(p["nota"]) < txt.index("Fonte oficial: " + REFERENCIA_IBGE)
+    # gráfico: 7 modelos × 2 janelas, todas as barras com a mesma cor (a 2ª janela só hachurada nessa cor)
+    svg = secao.split('id="grafico-nov2026"', 1)[1].split("</svg>", 1)[0]
+    barras = re.findall(r"<rect [^>]*stroke-width=\"1.2\"[^>]*>", svg)
+    assert len(barras) == len(dados["modelos"]) * len(dados["janelas"])
+    cor = dados["cor_observado"]
+    assert {re.search(r'stroke="([^"]+)"', b).group(1) for b in barras} == {cor}
+    assert {re.search(r'fill="([^"]+)"', b).group(1) for b in barras} == {cor, f"url(#hachura-{cor[1:]})"}
+    nomes = [dados["nomes_curtos"][m] for m in dados["modelos"]]
+    rotulos = [html_unescape(t) for t in re.findall(r"<text[^>]*>([^<]+)</text>", svg)]
+    assert [r for r in rotulos if r in nomes] == nomes
+    # tabelas: ordem fixa, sem destaque de mínimo
+    for tab in ("tabela-nov2026", "tabela-aval2026"):
+        trecho = secao.split(f'id="{tab}"', 1)[1].split("</table>", 1)[0]
+        assert trecho.count("<tr") == 1 + len(nomes) and "destaque" not in trecho
+        primeiras = [html_unescape(c) for c in re.findall(r"<tr><td[^>]*>([^<]+)</td>", trecho)]
+        assert primeiras == nomes, primeiras
+    nov = secao.split('id="tabela-nov2026"', 1)[1].split("</table>", 1)[0]
+    for linha in p["previsoes"]:
+        assert f"<td>{_f(linha['ipca_previsto'], 3)}</td>" in nov
+        assert f"<td>{_f(linha['erro'], 3).replace('-', '−')}</td>" in nov
+    aval = secao.split('id="tabela-aval2026"', 1)[1].split("</table>", 1)[0]
+    j, h = dados["janelas"][0], dados["horizontes"][0]
+    for r in [r for r in dados["ext_avaliacao_2026"] if r["janela"] == j and r["h"] == h]:
+        assert f"<td>{_f(r['RMSE'], 3)}</td><td>{_f(r['MAE'], 3)}</td><td>{_f(r['razao_RMSE_ingenuo'], 3)}</td>" in aval
+    assert ("Avaliação descritiva de 10 alvos fora do recorte 2005–2025" in txt
+            and "sem teste de Diebold-Mariano, sem correção de Holm e sem veredito" in txt
+            and "não mede o viés da avaliação pseudo-fora-da-amostra" in txt and "desenho de 25/11/2026" in txt)
+    assert "<svg" not in secao.split('id="frase-aval2026"', 1)[1]
+    for termo in TERMOS_VEDADOS:
+        assert termo.lower() not in txt.lower(), termo
+    assert not re.search(r"\bven(ce|ceu|cem|cedor)\b|\bcausa|supera|melhor", txt, re.IGNORECASE)
+    repro = dom.split('id="referencia-ibge"', 1)[1].split("</p>", 1)[0]
+    assert html_unescape(repro.split(">", 1)[1]) == a["referencia_ibge"] == REFERENCIA_IBGE
+
+
+def html_unescape(s: str) -> str:
+    """Desfaz as entidades HTML de um trecho do DOM."""
+    import html as html_mod
+
+    return html_mod.unescape(s)

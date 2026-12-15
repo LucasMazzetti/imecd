@@ -299,11 +299,56 @@
     return itens.slice(0, -1).join(", ") + " e " + itens[itens.length - 1];
   }
 
+  // ---------------------------------------------------------------- 2026: avaliação descritiva e nov/2026
+  /** Ano de uma data "AAAA-MM" ou "AAAA-MM-DD": "2005-01" → "2005". */
+  function ano(data) {
+    return String(data).split("-")[0];
+  }
+
+  /** "2026-12-11" → "11/12/2026". */
+  function fmtData(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+    if (!m) throw new Error("Data fora do formato AAAA-MM-DD: " + iso);
+    return m[3] + "/" + m[2] + "/" + m[1];
+  }
+
+  /** "2026-12-09T01:19:12-03:00" → {data: "09/12/2026", hora: "01:19", fuso: "-03:00"}. */
+  function fmtDataHora(iso) {
+    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):\d{2}([+-]\d{2}:\d{2}|Z)$/.exec(String(iso));
+    if (!m) throw new Error("Data e hora fora do formato ISO 8601: " + iso);
+    return { data: fmtData(m[1]), hora: m[2], fuso: m[3] };
+  }
+
+  /**
+   Linhas na ordem fixa de dados.modelos (nunca ordenadas pelo valor): uma linha por modelo, achada
+   pelo campo "modelo". Erro se faltar, repetir ou sobrar algum modelo.
+   */
+  function porModelo(dados, linhas) {
+    const saida = dados.modelos.map((m) => {
+      const achadas = linhas.filter((l) => l.modelo === m);
+      if (achadas.length !== 1) throw new Error("Modelo ausente ou repetido: " + m);
+      return achadas[0];
+    });
+    if (linhas.length !== saida.length) throw new Error("Linhas com modelo fora da lista do painel");
+    return saida;
+  }
+
+  /** Previsões de nov/2026 (ext_prospectiva) de uma janela, na ordem fixa dos modelos. */
+  function prospectivaJanela(dados, janela) {
+    return porModelo(dados, dados.ext_prospectiva.previsoes.filter((p) => p.janela === janela));
+  }
+
+  /** Linhas de ext_avaliacao_2026 de uma janela e de um horizonte h, na ordem fixa dos modelos. */
+  function avaliacao2026(dados, janela, h) {
+    return porModelo(dados, dados.ext_avaliacao_2026.filter((r) => r.janela === janela && r.h === h));
+  }
+
   const api = {
     MESES, fmt, fmtInt, fmtMes, nomeModelo, nomeRecorte, linhasPlacar, metrica, vereditoDec016, contarVereditos, faixa,
     linhasDM, casosPerdaAbsoluta, seriePrevisao, indiceMes, somarMeses, simularOrigem, janelaTreino, corDivergente,
     compararAncora, alternarModos, passoSeminario, sincronizarPasso, restaurarPasso, focoBarraSeminario, textoPassoSeminario,
     NOMES_EXT, nomeExt, metricaExt, parExt, vereditosExt, paresExt, horizontesFora, juntarLista,
+    ano, fmtData, fmtDataHora, porModelo, prospectivaJanela, avaliacao2026,
   };
   raiz.CadernoLogica = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

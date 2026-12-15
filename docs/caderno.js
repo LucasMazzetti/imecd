@@ -885,7 +885,57 @@
     $("ext-pares-janela").onchange = todos; $("ext-pares-h").onchange = todos; todos();
   }
 
-  // ================================================================================ 10 e 11
+  // ================================================================================ 10. 2026: avaliação e previsão de nov/2026 (DEC-027, DEC-031)
+  // Descritivo: sem DM, sem Holm, sem veredito e sem ordenação. Modelos sempre na ordem fixa de D.modelos;
+  // todas as barras com a mesma cor (D.cor_observado), a segunda janela só hachurada; nenhum destaque de mínimo.
+  function ano2026() {
+    const P = D.ext_prospectiva, A = D.ext_ano2026;
+    const fonteT04 = D.fontes_ext.ext_t04, fonteT01 = D.fontes_ext.ext_t01;
+    const quando = L.fmtDataHora(P.data_commit_pre_divulgacao);
+    // Bloco 1: confronto prospectivo (D.ext_prospectiva)
+    $("frase-nov2026").innerHTML = `A previsão de <strong>${L.fmtMes(P.mes_alvo)}</strong> (origem ${L.fmtMes(P.origem)}, h = ${P.horizonte}) dos ${D.modelos.length} modelos foi registrada no commit <code>${esc(A.commit_curto)}</code> em ${quando.data} às ${quando.hora} (${quando.fuso}), antes da divulgação oficial do IBGE em ${L.fmtData(A.data_divulgacao)}, com os hashes SHA-256 da tabela abaixo. O IPCA observado foi <strong>${L.fmt(P.ipca_observado, 2)}%</strong>.`;
+    colocar("tabela-hashes-nov2026", tabela([{ titulo: "Registro", campo: "item", texto: true },
+      { titulo: "Arquivo ou campo", campo: "arq", texto: true }, { titulo: "SHA-256", campo: "hash", texto: true }], [
+      { item: "Previsões de " + L.fmtMes(P.mes_alvo), arq: "sha256_prospectiva", hash: P.sha256_prospectiva },
+      { item: "Extração do IPCA observado", arq: P.extracao_observado, hash: P.sha256_extracao_observado },
+    ], { legenda: `Commit ${P.commit_pre_divulgacao}. Fonte: ${fonteT04}` }));
+    const nota = $("nota-nov2026"); nota.innerHTML = "";
+    nota.appendChild(el("p", { texto: P.nota }));
+    nota.appendChild(el("p", { texto: "Fonte oficial: " + A.referencia_ibge }));
+
+    const porJanela = D.janelas.map((j) => L.prospectivaJanela(D, j));
+    graficoBarras("grafico-nov2026", {
+      grupos: D.modelos.map(nomeC), rotuloY: "observado − previsto (p.p.)",
+      alt: `Erro (observado − previsto) da previsão de ${L.fmtMes(P.mes_alvo)} para os ${D.modelos.length} modelos, nas ${D.janelas.length} janelas, na ordem fixa dos modelos`,
+      series: D.janelas.map((j, i) => ({ nome: "janela " + nomeJ(j), cor: D.cor_observado, vazado: i > 0, valores: porJanela[i].map((p) => p.erro) })),
+      dica: (g, s) => { const p = porJanela[s][g];
+        return `<b>${esc(nomeC(p.modelo))}</b>janela ${esc(nomeJ(p.janela))} · previsto ${f3(p.ipca_previsto)}% · observado ${L.fmt(P.ipca_observado, 2)}% · erro ${f3(p.erro)} p.p.`; },
+    });
+    const colunasNov = [{ titulo: "Modelo", campo: (r) => nomeC(r.modelo), texto: true }];
+    D.janelas.forEach((j, i) => colunasNov.push(
+      { titulo: `Previsto (%), janela ${nomeJ(j)}`, campo: (r) => porJanela[i][r.indice].ipca_previsto, fmt: f3 },
+      { titulo: `Erro (p.p.), janela ${nomeJ(j)}`, campo: (r) => porJanela[i][r.indice].erro, fmt: f3 }));
+    colocar("tabela-nov2026", tabela(colunasNov, D.modelos.map((m, indice) => ({ modelo: m, indice: indice })),
+      { legenda: `IPCA de ${L.fmtMes(P.mes_alvo)}: observado ${L.fmt(P.ipca_observado, 2)}%. Erro = observado − previsto. Modelos na ordem fixa do painel, sem ordenação pelo erro. Fonte: ${fonteT04}` }));
+
+    // Bloco 2: avaliação descritiva dos alvos já publicados (D.ext_avaliacao_2026)
+    const nAlvos = [...new Set(D.ext_avaliacao_2026.map((r) => r.n_alvos))];
+    if (nAlvos.length !== 1) throw new Error("ext_avaliacao_2026 com número de alvos diferente entre as linhas");
+    $("frase-aval2026").innerHTML = `Avaliação descritiva de <strong>${nAlvos[0]}</strong> alvos fora do recorte ${L.ano(D.periodos.serie[0])}–${L.ano(D.periodos.serie[1])}, com os ${D.modelos.length} modelos, as ${D.janelas.length} janelas e os mesmos horizontes: sem teste de Diebold-Mariano, sem correção de Holm e sem veredito. Ela não mede o viés da avaliação pseudo-fora-da-amostra, porque esses meses já tinham sido publicados antes do desenho de ${L.fmtData(A.data_desenho)} (DEC-027).`;
+    opcoes($("aval2026-janela"), D.janelas, nomeJ);
+    opcoes($("aval2026-h"), [...new Set(D.ext_avaliacao_2026.map((r) => r.h))], (h) => "h = " + h);
+    const desenharAval = () => {
+      const j = $("aval2026-janela").value, h = Number($("aval2026-h").value);
+      colocar("tabela-aval2026", tabela([
+        { titulo: "Modelo", campo: (r) => nomeC(r.modelo), texto: true }, { titulo: "Alvos", campo: "n_alvos" },
+        { titulo: "RMSE (p.p.)", campo: "RMSE", fmt: f3 }, { titulo: "MAE (p.p.)", campo: "MAE", fmt: f3 },
+        { titulo: "Razão RMSE / Ingênuo", campo: "razao_RMSE_ingenuo", fmt: f3 },
+      ], L.avaliacao2026(D, j, h), { legenda: `Avaliação descritiva: janela ${nomeJ(j)}, h = ${h}. Modelos na ordem fixa do painel; sem DM, sem Holm e sem veredito. Fonte: ${fonteT01}` }));
+    };
+    $("aval2026-janela").onchange = desenharAval; $("aval2026-h").onchange = desenharAval; desenharAval();
+  }
+
+  // ================================================================================ 11 e 12
   function extensao() { $("aviso-extensao").textContent = D.aviso_extensao; }
 
   function reprodutibilidade() {
@@ -899,6 +949,7 @@
     const ul = el("ul");
     D.referencias_metodo.forEach((r) => ul.appendChild(el("li", { html: `<strong>${esc(r.referencia)}</strong>: ${esc(r.uso)}.` })));
     colocar("lista-referencias", ul);
+    $("referencia-ibge").textContent = D.ext_ano2026.referencia_ibge;
     $("lista-referencias").appendChild(el("p", { class: "nota", texto: "Estudos da literatura comparada ainda com células NÃO VERIFICADAS ficam fora do painel até a conferência na fonte (WP-12)." }));
     colocar("tabela-ia", tabela([{ titulo: "Ferramenta", campo: "ferramenta", texto: true }, { titulo: "Registros", campo: "registros" },
       { titulo: "Pacotes de trabalho", campo: (r) => r.wps.join("; "), texto: true }], D.uso_ia,
@@ -1086,6 +1137,6 @@
 
   identidade();
   navegacao();
-  resposta(); serie(); protocolo(); previsoes(); placar(); significancia(); diagnosticos(); ancora(); variaveisEconomicas(); extensao();
+  resposta(); serie(); protocolo(); previsoes(); placar(); significancia(); diagnosticos(); ancora(); variaveisEconomicas(); ano2026(); extensao();
   reprodutibilidade(); sobre();
 })();
