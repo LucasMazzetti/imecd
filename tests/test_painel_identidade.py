@@ -198,6 +198,21 @@ def test_autor_vazio_nao_copia_a_linha_seguinte(exp, readme) -> None:
     assert ident["disciplina"] == "Disciplina X"
 
 
+def test_titulos_das_extensoes_iguais_no_menu_e_no_h2(html) -> None:
+    """As duas extensões têm o mesmo título no menu e no ``h2`` (o Modo Seminário acha a seção pelo ``h2``).
+
+    ``#variaveis-economicas`` (DEC-031) vem logo antes de ``#extensao``, que passa a ser a "Extensão futura".
+    """
+    nav = html.split("<nav>", 1)[1].split("</nav>", 1)[0]
+    menu = dict(re.findall(r'<a href="#([\w-]+)">([^<]+)</a>', nav))
+    for secao, titulo in (("variaveis-economicas", "Extensão: Focus e variáveis exógenas"),
+                          ("extensao", "Extensão futura: território e renda")):
+        assert menu[secao] == titulo
+        assert f'<h2 id="t-{secao}">{titulo}</h2>' in html
+    ids = list(menu)
+    assert ids.index("variaveis-economicas") == ids.index("ancora") + 1 == ids.index("extensao") - 1
+
+
 def test_sobre_descreve_holm_por_familia_janela_e_horizonte() -> None:
     """A seção "Sobre o estudo" descreve o ajuste de Holm por família, janela e horizonte (como em ``e3_t02``)."""
     js = (DOCS / "caderno.js").read_text(encoding="utf-8")

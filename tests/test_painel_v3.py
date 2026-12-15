@@ -4,7 +4,7 @@ Conferem que `dados.js` é gerado e contém todas as chaves que o JavaScript usa
 exportados batem com os CSVs (amostras de MAE, RMSE e p de Holm); que os arquivos do painel não
 têm termos proibidos ("Bonferroni", "Robustez V6", "cinco dobras", "chatgpt.site"), URLs de CDN
 nem números de resultado escritos à mão no HTML; que a seção de extensão traz o selo "não
-avaliada"; que as 10 seções estão na ordem pedida; e, via Node (se instalado), que a lógica da
+avaliada"; que as seções estão na ordem pedida (com a da DEC-031); e, via Node (se instalado), que a lógica da
 linha do tempo, da escala divergente, dos vereditos e da âncora é coerente com os dados.
 """
 
@@ -182,19 +182,22 @@ def test_html_sem_numeros_de_resultado_escritos_a_mao() -> None:
 
 
 def test_extensao_com_selo_nao_avaliada() -> None:
-    """A seção de extensão traz o selo "Extensão exploratória — não avaliada" e o aviso de pesos ilustrativos."""
+    """A extensão futura (território e renda) mantém o selo "Extensão exploratória — não avaliada" e o aviso de pesos ilustrativos."""
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     secao = html.split('id="extensao"', 1)[1].split("</section>", 1)[0]
+    assert '<h2 id="t-extensao">Extensão futura: território e renda</h2>' in secao
     assert "Extensão exploratória — não avaliada" in secao and 'class="selo"' in secao
     assert "ilustrativos" in secao and "DEC-017" in secao
 
 
 def test_secoes_na_ordem_pedida() -> None:
-    """A navegação lateral tem as 10 seções do painel v3, na ordem da arquitetura, seguidas de "Sobre o estudo"."""
+    """A navegação lateral tem as seções do painel v3 na ordem da arquitetura, com ``variaveis-economicas`` (DEC-031)
+    entre a âncora e a extensão futura, seguidas de "Sobre o estudo"."""
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     nav = html.split("<nav>", 1)[1].split("</nav>", 1)[0]
     assert re.findall(r'href="#([\w-]+)"', nav) == ["resposta", "serie", "previsao-feita", "previsoes", "placar",
-                                                     "significancia", "diagnosticos", "ancora", "extensao", "reprodutibilidade", "sobre"]
+                                                     "significancia", "diagnosticos", "ancora", "variaveis-economicas", "extensao",
+                                                     "reprodutibilidade", "sobre"]
     for secao in re.findall(r'href="#([\w-]+)"', nav):
         assert f'<section id="{secao}" class="secao"' in html
 

@@ -408,7 +408,7 @@ def resumo_ext(t02: pd.DataFrame, t03: pd.DataFrame) -> dict:
         },
         "focus_x_ar_sazonal": [{"janela": r["janela"], "h": int(r["h"]), "razao_rmse": _nativo(r["razao_rmse"]),
                                 "p_holm": _nativo(r["p_holm"])} for _, r in focus_ar.iterrows()],
-        "focus_h12": [{"janela": r["janela"], "modelo_A": r["modelo_A"], "conjunto_A": r["conjunto_A"],
+        "focus_h12": [{"janela": r["janela"], "h": int(r["h"]), "modelo_A": r["modelo_A"], "conjunto_A": r["conjunto_A"],
                        "rmse_A": rmse(r["janela"], 12, r["conjunto_A"], r["modelo_A"]),
                        "rmse_B": rmse(r["janela"], 12, r["conjunto_B"], r["modelo_B"]),
                        "razao_rmse": _nativo(r["razao_rmse"]), "razao_mae": _nativo(r["razao_mae"]),
@@ -443,6 +443,16 @@ def figuras_ext(raiz: Path = RAIZ) -> list[dict]:
     fontes = {"ext_f01": mod.FONTE_EXT, "ext_f02": mod.FONTE_EXT, "ext_f03": mod.FONTE_F03}
     return [{"chave": k, "arquivo": f"figuras/{v}", "legenda": legendas[k], "fonte": fontes[k]}
             for k, v in mod.ARQUIVOS_EXT.items()]
+
+
+def cores_ext(raiz: Path = RAIZ) -> dict:
+    """Cores das séries da extensão, as mesmas das figuras ``ext_f01`` e ``ext_f02`` (``CORES_F01`` e ``CORES_F02`` do gerador).
+
+    ``razao``: ARX (G1) e ARX (G2) no gráfico da razão RMSE; ``focus``: Focus puro, ARX (G2) e Ridge (G2)
+    no gráfico do RMSE por horizonte. Assim o painel não cria cores novas.
+    """
+    mod = _modulo_figuras_ext(raiz)
+    return {"razao": dict(mod.CORES_F01), "focus": dict(mod.CORES_F02)}
 
 
 # ================================================================================= montagem
@@ -567,6 +577,7 @@ def montar_dados(fontes: dict, raiz: Path = RAIZ) -> dict:
         "ext_textos": {"alertas": alertas_ext(fontes["ext_t03"]), "prefixo_simples": PREFIXO_SIMPLES,
                        "referencia_razao": LEGENDA_REFERENCIA_RAZAO},
         "figuras_ext": figuras_ext(raiz),
+        "ext_cores": cores_ext(raiz),
     }
 
 

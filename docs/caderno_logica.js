@@ -252,10 +252,58 @@
       " · → avança, ← volta, S encerra";
   }
 
+  // ============================================ Fase EXT (DEC-031): só localiza e organiza linhas de ext_t02 e ext_t03
+  /** Nomes da extensão: ARX, LASSO e Focus aqui; os modelos do P3 pela Seção 6.4 (forma curta). */
+  const NOMES_EXT = { arx: "ARX", lasso: "LASSO", focus: "Focus" };
+
+  /** Rótulo de um modelo da extensão com o conjunto, como no artigo: "ARX (G2)"; o Focus puro fica só "Focus". */
+  function nomeExt(dados, modelo, conjunto) {
+    const nome = NOMES_EXT[modelo] || nomeModelo(dados, modelo, true);
+    return modelo === "focus" ? nome : nome + " (" + conjunto + ")";
+  }
+
+  /** Métrica de ext_t02 (``ext_metricas``) de um (janela, h, conjunto, modelo); erro se a linha não existir. */
+  function metricaExt(dados, janela, h, conjunto, modelo, campo) {
+    const r = dados.ext_metricas.find((x) => x.janela === janela && x.h === Number(h) && x.conjunto === conjunto && x.modelo === modelo);
+    if (!r) throw new Error("Métrica da extensão ausente: " + [janela, h, conjunto, modelo].join("/"));
+    return r[campo];
+  }
+
+  /** Par de ext_t03 (``ext_pares``) A × B em (janela, h); erro se não houver exatamente um. */
+  function parExt(dados, janela, h, modeloA, conjuntoA, modeloB, conjuntoB) {
+    const r = dados.ext_pares.filter((x) => x.janela === janela && x.h === Number(h) && x.modelo_A === modeloA &&
+      x.conjunto_A === conjuntoA && x.modelo_B === modeloB && x.conjunto_B === conjuntoB);
+    if (r.length !== 1) throw new Error("Par da extensão ausente ou repetido: " + [janela, h, modeloA, conjuntoA, modeloB, conjuntoB].join("/"));
+    return r[0];
+  }
+
+  /** Pares com veredito pela DEC-016 (texto literal diferente de "sem evidência de diferença"), na ordem do CSV. */
+  function vereditosExt(dados) {
+    return dados.ext_pares.filter((r) => r.veredito !== dados.dec016.sem_evidencia);
+  }
+
+  /** Pares da extensão de um (janela, h), na ordem do CSV. */
+  function paresExt(dados, janela, h) {
+    return dados.ext_pares.filter((r) => r.janela === janela && r.h === Number(h));
+  }
+
+  /** Horizontes do painel que não aparecem em ``grupos`` (lista de objetos com ``h``), na ordem de ``dados.horizontes``. */
+  function horizontesFora(dados, grupos) {
+    const com = new Set(grupos.map((g) => g.h));
+    return dados.horizontes.filter((h) => !com.has(h));
+  }
+
+  /** Junta itens em português: ["a"] → "a"; ["a", "b", "c"] → "a, b e c". */
+  function juntarLista(itens) {
+    if (itens.length <= 1) return itens.join("");
+    return itens.slice(0, -1).join(", ") + " e " + itens[itens.length - 1];
+  }
+
   const api = {
     MESES, fmt, fmtInt, fmtMes, nomeModelo, nomeRecorte, linhasPlacar, metrica, vereditoDec016, contarVereditos, faixa,
     linhasDM, casosPerdaAbsoluta, seriePrevisao, indiceMes, somarMeses, simularOrigem, janelaTreino, corDivergente,
     compararAncora, alternarModos, passoSeminario, sincronizarPasso, restaurarPasso, focoBarraSeminario, textoPassoSeminario,
+    NOMES_EXT, nomeExt, metricaExt, parExt, vereditosExt, paresExt, horizontesFora, juntarLista,
   };
   raiz.CadernoLogica = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

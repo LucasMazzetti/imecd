@@ -28,7 +28,8 @@
         <li><a href="#significancia">As diferenças são significativas?</a></li>
         <li><a href="#diagnosticos">Diagnósticos</a></li>
         <li><a href="#ancora">Âncora e histórico</a></li>
-        <li><a href="#extensao">Extensão: território e renda</a></li>
+        <li><a href="#variaveis-economicas">Extensão: Focus e variáveis exógenas</a></li>
+        <li><a href="#extensao">Extensão futura: território e renda</a></li>
         <li><a href="#reprodutibilidade">Reprodutibilidade e fontes</a></li>
         <li><a href="#sobre">Sobre o estudo</a></li>
       </ol>
@@ -203,10 +204,38 @@
       <div class="cartao leitura" id="leitura-ancora" style="margin-top:1rem"></div>
     </section>
 
-    <!-- 9 ============================================================ EXTENSÃO -->
+    <!-- 9 ============================================================ EXTENSÃO: FOCUS E VARIÁVEIS EXÓGENAS (DEC-031) -->
+    <section id="variaveis-economicas" class="secao" aria-labelledby="t-variaveis-economicas">
+      <p class="sobre">O mercado e as variáveis econômicas ajudam a prever a inflação?</p>
+      <h2 id="t-variaveis-economicas">Extensão: Focus e variáveis exógenas</h2>
+      <div class="regra" id="alertas-ext" aria-label="Alertas obrigatórios da extensão"></div>
+      <p class="frase-resposta" id="frase-ext"></p>
+      <div class="grade" id="cartoes-ext"></div>
+      <h3>Razão RMSE: ARX / AR-sazonal por horizonte</h3>
+      <div class="controles"><label>Janela <select id="ext-razao-janela"></select></label></div>
+      <div class="grade">
+        <div class="c8"><div class="grafico" id="grafico-ext-razao"></div></div>
+        <div class="c4 cartao leitura" id="leitura-ext-razao"></div>
+      </div>
+      <h3>RMSE do Focus puro, do ARX e da Ridge por horizonte</h3>
+      <div class="controles"><label>Janela <select id="ext-focus-janela"></select></label></div>
+      <div class="grade">
+        <div class="c8"><div class="grafico" id="grafico-ext-focus"></div></div>
+        <div class="c4 cartao leitura" id="leitura-ext-focus"></div>
+      </div>
+      <h3>Pares com veredito pela DEC-016</h3>
+      <div class="tabela-rolavel" id="tabela-ext-vereditos"></div>
+      <p class="nota" id="nota-ext-divergencia"></p>
+      <details><summary>Todos os pares da extensão (filtro por janela e horizonte)</summary>
+        <div class="controles"><label>Janela <select id="ext-pares-janela"></select></label>
+          <label>Horizonte h <select id="ext-pares-h"></select></label></div>
+        <div class="tabela-rolavel" id="tabela-ext-pares"></div></details>
+    </section>
+
+    <!-- 10 =========================================================== EXTENSÃO FUTURA: TERRITÓRIO E RENDA -->
     <section id="extensao" class="secao" aria-labelledby="t-extensao">
       <p class="sobre">Fora da pergunta de pesquisa</p>
-      <h2 id="t-extensao">Extensão: território e renda</h2>
+      <h2 id="t-extensao">Extensão futura: território e renda</h2>
       <p><span class="selo">Extensão exploratória — não avaliada</span></p>
       <div class="regra" id="aviso-extensao"></div>
       <p>Os pesos das faixas de renda são ilustrativos e não têm fonte publicada verificada (DEC-017). O atlas e a
@@ -214,7 +243,7 @@
         seção não entra no roteiro do seminário nem nas conclusões.</p>
     </section>
 
-    <!-- 10 =========================================================== REPRODUTIBILIDADE -->
+    <!-- 11 =========================================================== REPRODUTIBILIDADE -->
     <section id="reprodutibilidade" class="secao" aria-labelledby="t-reprodutibilidade">
       <p class="sobre">Auditoria</p>
       <h2 id="t-reprodutibilidade">Reprodutibilidade e fontes</h2>
@@ -237,7 +266,7 @@
       <div class="tabela-rolavel" id="tabela-fontes"></div>
     </section>
 
-    <!-- 11 =========================================================== SOBRE O ESTUDO -->
+    <!-- 12 =========================================================== SOBRE O ESTUDO -->
     <section id="sobre" class="secao" aria-labelledby="t-sobre">
       <p class="sobre">Contexto</p>
       <h2 id="t-sobre">Sobre o estudo</h2>

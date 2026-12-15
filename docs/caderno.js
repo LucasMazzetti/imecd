@@ -769,11 +769,127 @@
     ]);
   }
 
-  // ================================================================================ 9 e 10
+  // ================================================================================ 9. Extensão: Focus e variáveis exógenas (DEC-031)
+  // Cores das figuras ext_f01/ext_f02 (D.ext_cores, exportadas do gerador das figuras) e tracejados que separam as séries
+  const TRACO_EXT = { G1: "", G2: "5 3", focus: "1 4", arx: "", ridge: "5 3" };
+  function variaveisEconomicas() {
+    const R = D.ext_resumo, T = D.ext_textos, C = D.ext_cores;
+    const fonteT02 = D.fontes_ext.ext_t02, fonteT03 = D.fontes_ext.ext_t03;
+    // Alertas obrigatórios antes de qualquer número: texto literal de ext_t03 e, abaixo, a explicação aprovada.
+    const caixa = $("alertas-ext"); caixa.innerHTML = "";
+    caixa.appendChild(el("p", { class: "sobre", texto: "Alertas obrigatórios" }));
+    T.alertas.forEach((a) => caixa.appendChild(el("p", { texto: a.literal })));
+    caixa.appendChild(el("p", { html: "<strong>" + esc(T.prefixo_simples) + "</strong>" }));
+    T.alertas.forEach((a) => caixa.appendChild(el("p", { texto: a.simples })));
+
+    const conjuntos = [...new Set(D.ext_metricas.map((r) => r.conjunto))].filter((c) => c !== "Focus");
+    $("frase-ext").innerHTML = `O protocolo P3 usava só a história do IPCA. A extensão, registrada antes de qualquer código de modelagem (DEC-026, DEC-029 e DEC-030), compara ${conjuntos.length} conjuntos de informação: <strong>G0</strong> (só IPCA), <strong>G1</strong> (os ${D.coef_ridge.atributos.length} atributos do P3 mais a mediana Focus do mês-alvo) e <strong>G2</strong> (G1 mais variáveis exógenas em transformação estacionária: Selic, câmbio, IBC-Br e EPU). Em G1 e G2, os modelos são o ARX-sazonal, a Ridge, o LASSO e o Random Forest. O veredito segue a DEC-016, e toda razão é A/B, com o modelo A no numerador e o modelo B no denominador.`;
+    const fam = (f) => R.por_familia.find((x) => x.familia === f);
+    const grade = $("cartoes-ext"); grade.innerHTML = "";
+    [["Pares comparados", L.fmtInt(R.n_pares), R.por_familia.map((f) => f.familia).join(" e ")],
+      ["Com veredito (DEC-016)", L.fmtInt(R.n_vereditos), `nos demais: ${SEM}`],
+      ["Família extensao", `${fam("extensao").n_vereditos} de ${fam("extensao").n_pares}`, "pares com veredito"],
+      ["Família extensao_secundaria", `${fam("extensao_secundaria").n_vereditos} de ${fam("extensao_secundaria").n_pares}`, "pares com veredito"],
+    ].forEach(([r, n, d]) => grade.appendChild(el("div", { class: "c3 cartao" }, [
+      el("p", { class: "rotulo", texto: r }), el("p", { class: "numero", texto: n }), el("p", { class: "nota", texto: d })])));
+
+    // Gráfico 1: razão RMSE ARX (G1, G2) / AR-sazonal (G0) por h, com a linha de referência em 1
+    const CONJ = ["G1", "G2"];
+    opcoes($("ext-razao-janela"), D.janelas, nomeJ);
+    const desenharRazao = () => {
+      const j = $("ext-razao-janela").value;
+      const par = (h, c) => L.parExt(D, j, h, "arx", c, "ar_sazonal", "G0");
+      graficoLinhas("grafico-ext-razao", {
+        rotulosX: D.horizontes.map((h) => "h = " + h), pontos: true, rotuloY: "Razão RMSE ARX / AR-sazonal (G0)",
+        referencia: 1, nomeReferencia: T.referencia_razao,
+        alt: `Razão RMSE ARX / AR-sazonal (G0) por horizonte, G1 e G2, janela ${nomeJ(j)}`,
+        series: CONJ.map((c) => ({ nome: L.nomeExt(D, "arx", c) + " / AR-sazonal (G0)", cor: C.razao[c], traco: TRACO_EXT[c],
+          valores: D.horizontes.map((h) => par(h, c).razao_rmse) })),
+        dica: (i) => `<b>h = ${D.horizontes[i]}</b>` + CONJ.map((c) => { const p = par(D.horizontes[i], c);
+          return `<br><span style="color:${C.razao[c]}">■</span> ${esc(L.nomeExt(D, "arx", c))}: razão RMSE ${f3(p.razao_rmse)} · p de Holm ${fp(p.p_holm)} · ${esc(p.veredito)}`; }).join(""),
+      });
+    };
+    $("ext-razao-janela").onchange = desenharRazao; desenharRazao();
+    const arx = R.arx_x_ar_sazonal, semH = L.horizontesFora(D, arx), ml = R.ml_x_arx_mesmo_conjunto;
+    const todosMenoresArx = arx.every((g) => g.max < 1);
+    const mlTodosArx = ml.n_vereditos_razao_acima_de_1 === ml.n_vereditos;
+    leitura("leitura-ext-razao", "O que este gráfico mostra", [
+      `Pela DEC-016, <strong>${R.n_vereditos}</strong> dos <strong>${R.n_pares}</strong> pares da extensão tiveram veredito; nos demais, ${esc(SEM)}.`,
+      "ARX (G1 e G2) / AR-sazonal (G0) com veredito: " + arx.map((g) => `h = ${g.h}, ${g.n} pares, razão RMSE de <strong>${f3(g.min)}</strong> a <strong>${f3(g.max)}</strong>`).join("; ") +
+        (todosMenoresArx ? " (RMSE menor do ARX)" : "") + `. Em h = ${L.juntarLista(semH.map(String))}: ${esc(SEM)}.`,
+      `ML × ARX com a mesma informação (Ridge, LASSO ou Random Forest / ARX, mesmo conjunto): ${ml.n_vereditos} dos ${ml.n_pares} pares tiveram veredito` +
+        (mlTodosArx && ml.n_vereditos ? `, todos com RMSE menor do ARX (razão A/B de ${f3(ml.faixa_vereditos.min)} a ${f3(ml.faixa_vereditos.max)}, h = ${L.juntarLista(ml.h_com_veredito.map(String))})` : "") +
+        `; <strong>${ml.n_vereditos_razao_abaixo_de_1}</strong> com veredito favorável a Ridge, LASSO ou Random Forest.`,
+    ], `${T.referencia_razao}. Fonte: ${fonteT03}.`);
+
+    // Gráfico 2: RMSE do Focus puro, do ARX (G2) e da Ridge (G2) por h (nos pares com o Focus, ele é o denominador)
+    const SERIES_F = [["focus", "Focus"], ["arx", "G2"], ["ridge", "G2"]];
+    const nomeS = (m, c) => (m === "focus" ? "Focus puro (referência)" : L.nomeExt(D, m, c));
+    opcoes($("ext-focus-janela"), D.janelas, nomeJ);
+    const desenharFocus = () => {
+      const j = $("ext-focus-janela").value;
+      const val = (m, c, h) => L.metricaExt(D, j, h, c, m, "RMSE");
+      const contraFocus = (m, c, h) => { if (m === "focus") return "";
+        const p = L.parExt(D, j, h, m, c, "focus", "Focus");
+        return ` · razão A/B ${f3(p.razao_rmse)} · ${esc(p.veredito)}`; };
+      graficoLinhas("grafico-ext-focus", {
+        rotulosX: D.horizontes.map((h) => "h = " + h), pontos: true, rotuloY: "RMSE (p.p.)",
+        alt: `RMSE do Focus puro, do ARX (G2) e da Ridge (G2) por horizonte, janela ${nomeJ(j)}`,
+        series: SERIES_F.map(([m, c]) => ({ nome: nomeS(m, c), cor: C.focus[m], traco: TRACO_EXT[m], valores: D.horizontes.map((h) => val(m, c, h)) })),
+        dica: (i) => `<b>h = ${D.horizontes[i]}</b>` + SERIES_F.map(([m, c]) =>
+          `<br><span style="color:${C.focus[m]}">■</span> ${esc(nomeS(m, c))}: RMSE ${f3(val(m, c, D.horizontes[i]))}${contraFocus(m, c, D.horizontes[i])}`).join(""),
+      });
+    };
+    $("ext-focus-janela").onchange = desenharFocus; desenharFocus();
+    const h12 = R.focus_h12, focusMenor = h12.every((p) => p.razao_rmse > 1);
+    const fx = R.focus_x_ar_sazonal;
+    leitura("leitura-ext-focus", "O que este gráfico mostra", [
+      "RMSE (p.p.) de cada série por horizonte. Nos pares com o Focus, ele fica no denominador: razão A/B = modelo / Focus.",
+      `Com veredito pela DEC-016 em h = ${L.juntarLista([...new Set(h12.map((p) => String(p.h)))])} (${h12.length} pares)` + (focusMenor ? ", o Focus teve RMSE menor: " : ": ") +
+        h12.map((p) => `${esc(L.nomeExt(D, p.modelo_A, p.conjunto_A))}, janela ${esc(nomeJ(p.janela))}: <strong>${f3(p.rmse_A)}</strong> × <strong>${f3(p.rmse_B)}</strong> p.p. (razão A/B ${L.fmt(p.razao_rmse, 2)})`).join("; ") + ".",
+      `Focus / AR-sazonal (G0) com veredito: ` + fx.map((p) => `h = ${p.h}, janela ${esc(nomeJ(p.janela))}, razão RMSE ${f3(p.razao_rmse)}`).join("; ") +
+        ". Veja o alerta (i): nesse horizonte, a vantagem do Focus não vale como previsão pura.",
+    ], `Fonte: ${fonteT02} e ${fonteT03}.`);
+
+    // Tabelas: os pares com veredito (colunas da Tabela A1 do artigo) e todos os pares, com filtro
+    const metr = (r, lado, campo) => L.metricaExt(D, r.janela, r.h, r["conjunto_" + lado], r["modelo_" + lado], campo);
+    const linhaPar = (r) => Object.assign({}, r, {
+      par: `${L.nomeExt(D, r.modelo_A, r.conjunto_A)} / ${L.nomeExt(D, r.modelo_B, r.conjunto_B)}`,
+      rmse: `${f3(metr(r, "A", "RMSE"))} × ${f3(metr(r, "B", "RMSE"))}`,
+      mae: `${f3(metr(r, "A", "MAE"))} × ${f3(metr(r, "B", "MAE"))}`,
+    });
+    const colVeredito = { titulo: "Veredito (DEC-016)", campo: "veredito", texto: true, classe: (r) => (r.veredito === SEM ? "sem-evidencia" : "") };
+    colocar("tabela-ext-vereditos", tabela([
+      { titulo: "Família", campo: "familia", texto: true }, { titulo: "Janela", campo: (r) => nomeJ(r.janela), texto: true },
+      { titulo: "h", campo: "h" }, { titulo: "Par A / B (A no numerador, B no denominador)", campo: "par", texto: true },
+      { titulo: "RMSE A × B (p.p.)", campo: "rmse", texto: true }, { titulo: "MAE A × B (p.p.)", campo: "mae", texto: true },
+      { titulo: "Razão RMSE A/B", campo: "razao_rmse", fmt: f3 }, { titulo: "Razão MAE A/B", campo: "razao_mae", fmt: f3 },
+      { titulo: "p de Holm", campo: "p_holm", fmt: fp }, colVeredito,
+    ], L.vereditosExt(D).map(linhaPar), { legenda: `Pares da extensão com veredito pela DEC-016: ${R.n_vereditos} de ${R.n_pares}. Fonte: ${fonteT02} e ${fonteT03}` }));
+    const div = R.mae_rmse_divergem;
+    $("nota-ext-divergencia").textContent = `RMSE × MAE: em ${div.n} pares da extensão, a razão RMSE e a razão MAE apontam em direções opostas; ` +
+      (div.n_com_veredito === 0 ? `todos ficaram com o veredito “${SEM}”.` : `${div.n_com_veredito} deles têm veredito pela DEC-016.`) +
+      " As duas razões estão na tabela completa abaixo.";
+    opcoes($("ext-pares-janela"), D.janelas, nomeJ);
+    opcoes($("ext-pares-h"), D.horizontes, (h) => "h = " + h);
+    const todos = () => {
+      const j = $("ext-pares-janela").value, h = Number($("ext-pares-h").value);
+      colocar("tabela-ext-pares", tabela([
+        { titulo: "Família", campo: "familia", texto: true }, { titulo: "Célula de Holm", campo: "celula_holm", texto: true },
+        { titulo: "Par A / B", campo: "par", texto: true },
+        { titulo: "Razão RMSE A/B", campo: "razao_rmse", fmt: f3 }, { titulo: "Razão MAE A/B", campo: "razao_mae", fmt: f3 },
+        { titulo: "p de Holm", campo: "p_holm", fmt: fp }, colVeredito,
+        { titulo: "RMSE e MAE", campo: (r) => (r.mae_rmse_divergem ? "divergem: relatar os dois" : "mesma direção"), texto: true },
+      ], L.paresExt(D, j, h).map(linhaPar), { legenda: `Pares da extensão: janela ${nomeJ(j)}, h = ${h}. Fonte: ${fonteT03}` }));
+    };
+    $("ext-pares-janela").onchange = todos; $("ext-pares-h").onchange = todos; todos();
+  }
+
+  // ================================================================================ 10 e 11
   function extensao() { $("aviso-extensao").textContent = D.aviso_extensao; }
 
   function reprodutibilidade() {
-    const nFontes = Object.keys(D.fontes).length + Object.keys(D.fontes_contexto).length;
+    const nFontes = Object.keys(D.fontes).length + Object.keys(D.fontes_contexto).length + Object.keys(D.fontes_ext).length;
     $("frase-reprodutibilidade").innerHTML = `Todos os números deste caderno vêm de <strong>${nFontes}</strong> arquivos do repositório, lidos por <code>scripts/exportar_painel.py</code>, que confere os hashes da base e compara cada tabela com o CSV de origem antes de gravar <code>dados.js</code>.`;
     $("comandos-readme").textContent = D.comandos_readme.join("\n");
     colocar("tabela-sha", tabela([{ titulo: "Arquivo", campo: "arq", texto: true }, { titulo: "SHA-256", campo: "hash", texto: true }],
@@ -789,6 +905,7 @@
       { legenda: "Lido de docs/registro_uso_ia.md" }));
     colocar("tabela-fontes", tabela([{ titulo: "Uso", campo: "uso", texto: true }, { titulo: "Arquivo", campo: "arq", texto: true }],
       Object.entries(D.fontes).map(([k, v]) => ({ uso: "Etapa 3 / base: " + k, arq: v }))
+        .concat(Object.entries(D.fontes_ext).map(([k, v]) => ({ uso: "Fase EXT e 2026: " + k, arq: v })))
         .concat(Object.entries(D.fontes_contexto).map(([k, v]) => ({ uso: "Contexto: " + k, arq: v })))));
   }
 
@@ -969,5 +1086,6 @@
 
   identidade();
   navegacao();
-  resposta(); serie(); protocolo(); previsoes(); placar(); significancia(); diagnosticos(); ancora(); extensao(); reprodutibilidade(); sobre();
+  resposta(); serie(); protocolo(); previsoes(); placar(); significancia(); diagnosticos(); ancora(); variaveisEconomicas(); extensao();
+  reprodutibilidade(); sobre();
 })();

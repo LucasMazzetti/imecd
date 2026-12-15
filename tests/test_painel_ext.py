@@ -27,6 +27,7 @@ DOCS = RAIZ / "docs"
 TAB = RAIZ / "results" / "tables"
 SEM = "sem evidência de diferença"
 GIT = shutil.which("git")
+NODE = shutil.which("node")
 COMMIT_BASE = "5a2dc1d"  # main antes do Pedido FINAL-4b
 TEXTO_DEC031 = (
     "Por decisão do autor em 15/12/2026, o painel passa a apresentar a Fase EXT e a avaliação de 2026 para o "
@@ -196,6 +197,7 @@ def test_resumo_ext_confere_com_contagem_independente(dados, csv) -> None:
     assert [round(f["razao_rmse"], 3) for f in r["focus_x_ar_sazonal"]] == [0.560, 0.556]
     assert len(r["focus_h12"]) == 3
     for p in r["focus_h12"]:
+        assert p["h"] == 12
         rm = lambda c, m: t02[(t02["janela"] == p["janela"]) & (t02["h"] == 12) & (t02["conjunto"] == c)  # noqa: E731
                               & (t02["modelo"] == m)]["RMSE"].iloc[0]
         assert p["rmse_A"] == rm(p["conjunto_A"], p["modelo_A"]) and p["rmse_B"] == rm("Focus", "focus")
@@ -321,3 +323,163 @@ def test_figuras_ext_lidas_do_gerador(exp) -> None:
     figs = exp.figuras_ext(RAIZ)
     assert [f["legenda"] for f in figs] == [mod.TITULO_F01, mod.TITULO_F02, mod.TITULO_F03]
     assert [f["fonte"] for f in figs] == [mod.FONTE_EXT, mod.FONTE_EXT, mod.FONTE_F03]
+
+
+def test_cores_ext_iguais_as_das_figuras(dados, exp) -> None:
+    """``ext_cores`` repete ``CORES_F01`` e ``CORES_F02`` do gerador das figuras: o painel não cria cores novas."""
+    mod = exp._modulo_figuras_ext(RAIZ)
+    assert dados["ext_cores"] == {"razao": dict(mod.CORES_F01), "focus": dict(mod.CORES_F02)} == exp.cores_ext(RAIZ)
+
+
+# =========================================================== Passo 4: seção #variaveis-economicas
+def _funcao_js() -> str:
+    """Corpo de ``variaveisEconomicas`` em ``docs/caderno.js``."""
+    js = (DOCS / "caderno.js").read_text(encoding="utf-8")
+    return js.split("function variaveisEconomicas()", 1)[1].split("function extensao()", 1)[0]
+
+
+def test_secao_variaveis_economicas_no_html() -> None:
+    """A seção nova fica entre a âncora e a extensão futura, com o subtítulo pedido e os alertas antes dos números."""
+    html = (DOCS / "index.html").read_text(encoding="utf-8")
+    assert html.index('<section id="ancora"') < html.index('<section id="variaveis-economicas"') < html.index(
+        '<section id="extensao"')
+    secao = html.split('<section id="variaveis-economicas"', 1)[1].split("</section>", 1)[0]
+    assert '<p class="sobre">O mercado e as variáveis econômicas ajudam a prever a inflação?</p>' in secao
+    assert '<h2 id="t-variaveis-economicas">Extensão: Focus e variáveis exógenas</h2>' in secao
+    assert secao.index('id="alertas-ext"') < secao.index('id="frase-ext"') < secao.index('id="grafico-ext-razao"')
+    assert 'class="regra" id="alertas-ext"' in secao and "<details>" in secao
+    assert "ano-2026" not in html and "conclusoes" not in html   # Passos 5 e 6
+
+
+def test_js_da_secao_sem_numeros_digitados_nem_termos_vedados() -> None:
+    """``variaveisEconomicas`` lê tudo de ``dados.js``: nenhum resultado escrito no código e nenhum termo vedado."""
+    corpo = _funcao_js()
+    assert not re.search(r"\d+[.,]\d+", corpo), re.findall(r".{20}\d+[.,]\d+.{10}", corpo)
+    for numero in ("170", "17 ", "80", "90", "60", "153", "0,545", "0,560", "1,129", "1,320", "0,387", "1,10", "20 pares"):
+        assert numero not in corpo, numero
+    for chave in ("D.ext_resumo", "D.ext_textos", "D.ext_cores", "D.fontes_ext", "D.ext_metricas", "L.parExt",
+                  "L.vereditosExt", "L.paresExt", "L.metricaExt"):
+        assert chave in corpo, chave
+    assert "graficoLinhas(\"grafico-ext-razao\"" in corpo and "referencia: 1, nomeReferencia: T.referencia_razao" in corpo
+    for termo in TERMOS_VEDADOS:
+        assert termo.lower() not in corpo.lower(), termo
+    assert not RE_VEDADOS.search(corpo)
+
+
+@pytest.mark.skipif(GIT is None, reason="git não instalado")
+def test_css_e_figuras_antigas_inalterados() -> None:
+    """Nenhum CSS novo: ``caderno.css`` e as 6 figuras de ``docs/figuras/`` iguais às do ``main`` de base."""
+    alterados = _git("diff", "--name-only", COMMIT_BASE, "--", "docs/caderno.css", "docs/figuras").split()
+    assert [a for a in alterados if not Path(a).name.startswith("ext_f0")] == []
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js não instalado")
+def test_logica_ext_via_node(tmp_path: Path, dados, csv) -> None:
+    """As funções da extensão em ``caderno_logica.js`` acham os pares e as métricas certos e montam os rótulos do artigo."""
+    script = """
+globalThis.window = globalThis;
+require(process.argv[2]);
+const L = require(process.argv[3]);
+const D = window.DADOS_CADERNO;
+const par = L.parExt(D, "expansiva", 1, "arx", "G1", "ar_sazonal", "G0");
+let erro = null;
+try { L.parExt(D, "expansiva", 1, "arx", "G9", "ar_sazonal", "G0"); } catch (e) { erro = String(e); }
+console.log(JSON.stringify({
+  par: [par.razao_rmse, par.p_holm, par.veredito],
+  rmse: L.metricaExt(D, "deslizante96", 12, "Focus", "focus", "RMSE"),
+  nomes: [L.nomeExt(D, "arx", "G2"), L.nomeExt(D, "focus", "Focus"), L.nomeExt(D, "rf", "G1"), L.nomeExt(D, "lasso", "G1"),
+          L.nomeExt(D, "ar_sazonal", "G0")],
+  vered: L.vereditosExt(D).length, celula: L.paresExt(D, "expansiva", 2).length,
+  fora: L.horizontesFora(D, D.ext_resumo.arx_x_ar_sazonal), lista: [L.juntarLista(["a"]), L.juntarLista(["a", "b", "c"])],
+  erro,
+}));
+"""
+    caminho = tmp_path / "teste_ext.js"
+    caminho.write_text(script, encoding="utf-8")
+    r = subprocess.run([NODE, str(caminho), str(DOCS / "dados.js"), str(DOCS / "caderno_logica.js")],
+                       capture_output=True, text=True, encoding="utf-8", check=True)
+    out = json.loads(r.stdout)
+    t02, t03 = csv["t02"], csv["t03"]
+    linha = t03[(t03["janela"] == "expansiva") & (t03["h"] == 1) & (t03["modelo_A"] == "arx") & (t03["conjunto_A"] == "G1")
+                & (t03["modelo_B"] == "ar_sazonal")].iloc[0]
+    assert out["par"] == [linha["razao_rmse"], linha["p_holm"], linha["veredito"]]
+    assert out["rmse"] == t02[(t02["janela"] == "deslizante96") & (t02["h"] == 12) & (t02["modelo"] == "focus")]["RMSE"].iloc[0]
+    assert out["nomes"] == ["ARX (G2)", "Focus", "Random Forest (G1)", "LASSO (G1)", "AR-sazonal (G0)"]
+    assert out["vered"] == 17 and out["celula"] == len(t03[(t03["janela"] == "expansiva") & (t03["h"] == 2)])
+    assert out["fora"] == [3, 6, 12] and out["lista"] == ["a", "a, b e c"]
+    assert out["erro"] and "ausente ou repetido" in out["erro"]
+
+
+def _f(x: float, casas: int) -> str:
+    """Número com vírgula decimal, como ``L.fmt`` do painel."""
+    return f"{x:.{casas}f}".replace(".", ",")
+
+
+def _edge():
+    """Caminho do Edge (``localizar_edge`` de ``scripts/paginar_artigo.py``) ou ``None``."""
+    spec = importlib.util.spec_from_file_location("paginar_artigo_ext", RAIZ / "scripts" / "paginar_artigo.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo.localizar_edge()
+
+
+@pytest.fixture(scope="module")
+def dom() -> str:
+    """DOM do painel aberto em ``#variaveis-economicas`` no Edge sem interface (pula se o Edge não existir)."""
+    edge = _edge()
+    if edge is None:
+        pytest.skip("Microsoft Edge não instalado")
+    url = (DOCS / "index.html").resolve().as_uri() + "#variaveis-economicas"
+    r = subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+                        "--virtual-time-budget=10000", "--dump-dom", url],
+                       capture_output=True, timeout=180, encoding="utf-8", errors="replace")
+    return r.stdout
+
+
+def _texto(trecho: str) -> str:
+    """Texto visível de um trecho de HTML (sem os SVG), com espaços normalizados."""
+    import html as html_mod
+
+    sem_svg = re.sub(r"<svg.*?</svg>", " ", trecho, flags=re.DOTALL)
+    return re.sub(r"\s+", " ", html_mod.unescape(re.sub(r"<[^>]+>", " ", sem_svg)))
+
+
+def test_secao_renderizada_no_navegador(dom, dados) -> None:
+    """No Edge: alertas literais e "Em palavras simples:" no topo, números de ``ext_resumo`` e tabelas com 17 e 170 pares."""
+    secao = dom.split('id="variaveis-economicas"', 1)[1].split("</section>", 1)[0]
+    assert 'class="secao ativa"' in dom.split('id="variaveis-economicas"', 1)[0][-80:] + secao[:80]
+    txt = _texto(secao)
+    t, r = dados["ext_textos"], dados["ext_resumo"]
+    pos = [txt.index(a["literal"]) for a in t["alertas"]] + [txt.index("Em palavras simples:")] + [
+        txt.index(a["simples"]) for a in t["alertas"]]
+    assert pos == sorted(pos) and pos[-1] < txt.index(str(r["n_pares"]))
+    assert f"{r['n_vereditos']} dos {r['n_pares']} pares" in txt
+    for g in r["arx_x_ar_sazonal"]:
+        assert f"h = {g['h']}, {g['n']} pares, razão RMSE de {_f(g['min'], 3)} a {_f(g['max'], 3)}" in txt
+    assert f"Em h = 3, 6 e 12: {SEM}" in txt
+    ml = r["ml_x_arx_mesmo_conjunto"]
+    assert (f"{ml['n_vereditos']} dos {ml['n_pares']} pares tiveram veredito, todos com RMSE menor do ARX "
+            f"(razão A/B de {_f(ml['faixa_vereditos']['min'], 3)} a {_f(ml['faixa_vereditos']['max'], 3)}") in txt
+    assert f"{ml['n_vereditos_razao_abaixo_de_1']} com veredito favorável a Ridge, LASSO ou Random Forest" in txt
+    for p in r["focus_h12"]:
+        assert f"{_f(p['rmse_A'], 3)} × {_f(p['rmse_B'], 3)} p.p. (razão A/B {_f(p['razao_rmse'], 2)})" in txt
+    assert f"em {r['mae_rmse_divergem']['n']} pares da extensão, a razão RMSE e a razão MAE apontam em direções opostas" in txt
+    assert t["referencia_razao"] in txt
+    vered = secao.split('id="tabela-ext-vereditos"', 1)[1].split("</table>", 1)[0]
+    assert vered.count("<tr") == 1 + r["n_vereditos"]
+    pares = secao.split('id="tabela-ext-pares"', 1)[1].split("</table>", 1)[0]
+    celula = [p for p in dados["ext_pares"] if p["janela"] == dados["janelas"][0] and p["h"] == dados["horizontes"][0]]
+    assert pares.count("<tr") == 1 + len(celula)
+    for grafico in ("grafico-ext-razao", "grafico-ext-focus"):
+        assert "<svg" in secao.split(f'id="{grafico}"', 1)[1][:400]
+    for termo in TERMOS_VEDADOS:
+        assert termo.lower() not in txt.lower(), termo
+    assert not re.search(r"\bven(ce|ceu|cem|cedor)\b|\bcausa", txt, re.IGNORECASE)
+
+
+def test_extensao_futura_renderizada_com_selo(dom) -> None:
+    """No Edge, a seção ``#extensao`` mostra o título novo, o selo e o aviso; o resto da página continua montado."""
+    secao = dom.split('<section id="extensao"', 1)[1].split("</section>", 1)[0]
+    assert "Extensão futura: território e renda" in secao and "Extensão exploratória — não avaliada" in secao
+    assert "Pesos ilustrativos" in _texto(secao)
+    assert re.search(r'id="frase-reprodutibilidade">Todos os números', dom)   # funções depois da seção nova rodaram
