@@ -1,8 +1,9 @@
 """Testes de ``scripts/capturar_painel.py`` (capturas do painel, comparação de imagens e checagem do console).
 
-As funções puras são testadas com dados sintéticos. Com o Edge instalado, o teste também confere que
-a verificação acusa erros de propósito numa página de teste, e que o painel real não tem erro no
-console nem elemento cortado em 1366 × 768 (tela de notebook) em nenhuma das 14 seções.
+As funções puras são testadas com dados sintéticos. Com o Edge instalado, os testes também conferem que
+a verificação acusa erros de propósito em páginas de teste (inclusive o rodapé cortado à esquerda), e que o
+painel real não tem erro no console nem elemento, linha de texto ou rodapé cortado em nenhuma das 14 seções,
+no notebook (1366 × 768), no desktop, numa janela estreita e no celular (390 px).
 """
 
 from __future__ import annotations
@@ -96,16 +97,71 @@ def test_verificacao_acusa_erros_de_proposito(cap, edge, tmp_path: Path) -> None
     assert res["secoes"][0]["n_cortados"] >= 1
 
 
-def test_painel_sem_erros_no_console_e_sem_cortes_no_notebook(cap, edge, tmp_path: Path) -> None:
-    """Painel real em 1366 × 768: nenhum erro no console e, nas 14 seções, seção ativa, sem rolagem horizontal da
-    página e sem elemento passando da borda (tabelas e mapas com rolagem própria são permitidos)."""
-    res = cap.verificar_console_e_layout(edge, tmp_path)
+@pytest.mark.parametrize("tamanho", [(1366, 768), (1920, 1080), (1024, 768), (390, 844)])
+def test_painel_sem_erros_no_console_e_sem_cortes(cap, edge, tmp_path: Path, tamanho) -> None:
+    """Painel real no notebook (1366 × 768), no desktop, numa janela estreita e no celular (390 px, via iframe):
+    nenhum erro no console e, nas 14 seções, seção ativa, sem rolagem horizontal da página, sem elemento ou linha
+    de texto passando da borda e com o rodapé inteiro (0 ≤ left e right ≤ largura útil) mesmo depois de rolar
+    até o fim e para o lado (tabelas e mapas com rolagem própria são permitidos)."""
+    assert tamanho in cap.TAMANHOS_VERIFICACAO and cap.TAMANHOS_VERIFICACAO[0] == cap.NOTEBOOK == (1366, 768)
+    res = cap.verificar_console_e_layout(edge, tmp_path, tamanho=tamanho)
     assert res["erros"] == []
     secoes = cap.secoes_do_menu((DOCS / "index.html").read_text(encoding="utf-8"))
-    assert [s["secao"] for s in res["secoes"]] == secoes
+    assert [s["secao"] for s in res["secoes"]] == secoes and len(secoes) == 14
     for s in res["secoes"]:
         assert s["ativa"] and s["altura"] > 0, s
-        assert s["largura_documento"] <= s["largura_janela"] and s["n_cortados"] == 0, s
+        assert cap.secao_sem_corte(s), s
+        assert 0 <= s["rodape"]["left"] and s["rodape"]["right"] <= s["largura_janela"], s
+
+
+def test_secao_sem_corte(cap) -> None:
+    """A regra de seção íntegra exige seção ativa, página sem rolagem horizontal e nada cortado na seção e no rodapé."""
+    boa = {"ativa": True, "n_cortados": 0, "largura_documento": 1342, "largura_janela": 1342, "rolagem_x": 0,
+           "n_rodape_cortados": 0}
+    assert cap.secao_sem_corte(boa)
+    for campo, valor in (("ativa", False), ("n_cortados", 1), ("largura_documento", 1400), ("rolagem_x", 58),
+                         ("n_rodape_cortados", 1)):
+        assert not cap.secao_sem_corte({**boa, campo: valor}), campo
+
+
+def _pagina_teste(docs: Path, secao: str, rodape: str) -> None:
+    """Grava em ``docs/index.html`` uma página mínima com menu de uma seção, a seção e o rodapé dados."""
+    docs.mkdir(parents=True, exist_ok=True)
+    (docs / "index.html").write_text(
+        '<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0">'
+        '<aside id="lateral"><nav><a href="#a">A</a></nav></aside>'
+        f'<main><section id="a" class="secao ativa">{secao}</section></main>{rodape}</body></html>',
+        encoding="utf-8")
+
+
+def test_detector_acusa_rodape_cortado_a_esquerda(cap, edge, tmp_path: Path) -> None:
+    """Um rodapé deslocado para fora da borda esquerda (left < 0) é acusado, com a seção em si íntegra."""
+    _pagina_teste(tmp_path / "docs", "<p>conteúdo</p>",
+                  '<footer style="position:relative;left:-40px"><p>Fonte: rodapé de teste</p></footer>')
+    s = cap.verificar_console_e_layout(edge, tmp_path / "tmp", docs=tmp_path / "docs")["secoes"][0]
+    assert s["n_cortados"] == 0 and s["rodape"]["left"] < 0
+    assert s["n_rodape_cortados"] >= 1 and any(c.startswith("footer [-40,") for c in s["rodape_cortados"])
+    assert not cap.secao_sem_corte(s)
+
+
+def test_detector_acusa_rodape_empurrado_por_texto_sem_quebra(cap, edge, tmp_path: Path) -> None:
+    """Uma "palavra" longa sem ponto de quebra (como a URL do IBGE antes da correção) alarga a página; rolando até
+    o rodapé e para o lado, ele fica cortado à esquerda, e a linha de texto longa é acusada na seção."""
+    _pagina_teste(tmp_path / "docs", "<p>https://exemplo/" + "a_" * 400 + "fim.pdf</p>",
+                  "<footer><p>Fonte: rodapé de teste</p></footer>")
+    s = cap.verificar_console_e_layout(edge, tmp_path / "tmp", docs=tmp_path / "docs", tamanho=(800, 600))["secoes"][0]
+    assert s["largura_documento"] > s["largura_janela"] and s["rolagem_x"] > 0
+    assert s["rodape"]["left"] < 0 and s["n_rodape_cortados"] >= 1 and s["n_cortados"] >= 1
+    assert not cap.secao_sem_corte(s)
+
+
+def test_verificacao_em_iframe_de_390(cap, edge, tmp_path: Path) -> None:
+    """Abaixo da janela mínima do Edge, a página roda num iframe de 390 px e o resultado chega por postMessage."""
+    _pagina_teste(tmp_path / "docs", "<p>conteúdo</p>", "<footer><p>Fonte: rodapé de teste</p></footer>")
+    res = cap.verificar_console_e_layout(edge, tmp_path / "tmp", docs=tmp_path / "docs", tamanho=(390, 600))
+    assert res["largura"] == 390 and res["secoes"][0]["largura_janela"] == 390
+    assert cap.secao_sem_corte(res["secoes"][0])
+    assert 'p.id = "verificacao-painel"' in cap.pagina_iframe_verificacao("file:///x", 390, 600)
 
 
 def test_captura_estreita_feita_no_iframe(cap, edge, tmp_path: Path) -> None:

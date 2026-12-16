@@ -18,8 +18,11 @@ inteira), e conta os pixels diferentes. No desktop a barra lateral fica fora da 
 muda de propósito quando entra uma seção nova.
 
 ``--verificar``: abre uma cópia instrumentada da página (numa pasta temporária; ``docs/`` não muda) em
-1366 × 768 (tela de notebook), passa por todas as seções do menu e registra ``console.error``, erros de
-página (``pageerror``), promessas rejeitadas, falhas de carregamento e elementos cortados na horizontal.
+1366 × 768 (tela de notebook) e também em 1920 × 1080, 1024 × 768 e 390 × 844 (``iframe``), passa por todas
+as seções do menu e registra ``console.error``, erros de página (``pageerror``), promessas rejeitadas,
+falhas de carregamento, rolagem horizontal da página e elementos ou linhas de texto cortados à esquerda
+(``left < 0``) ou à direita (``right`` > largura útil), na seção e no rodapé (``<footer>``), este medido
+depois de rolar até o fim e para o lado, como faria quem lê.
 """
 
 from __future__ import annotations
@@ -50,6 +53,8 @@ LARGURA_MIN_JANELA = 492          # menor janela do Edge sem interface
 LARGURA_JANELA_IFRAME = 500
 LARGURA_LATERAL_PX = 272          # --largura-lateral: 17rem com font-size de 16px (docs/caderno.css)
 NOTEBOOK = (1366, 768)
+# --verificar: notebook primeiro (exigência do pedido), depois desktop, uma janela estreita e o celular (iframe)
+TAMANHOS_VERIFICACAO = (NOTEBOOK, (1920, 1080), (1024, 768), (390, 844))
 RE_CAPTURA = re.compile(r"^\d{2}_[\w-]+_(1920|390)\.png$")
 ID_RESULTADO = "verificacao-painel"
 
@@ -194,33 +199,62 @@ SCRIPT_VERIFICACAO = """<script>
     erros.push({ tipo: alvo ? "recurso" : "pageerror", mensagem: e.message || String(alvo) });
   }, true);
   window.addEventListener("unhandledrejection", function (e) { erros.push({ tipo: "unhandledrejection", mensagem: String(e.reason) }); });
-  function rolavel(no, secao) {
-    for (var p = no.parentElement; p && p !== secao.parentElement; p = p.parentElement) {
+  // Dentro de um contêiner com rolagem própria (tabelas, mapa, pre), passar da borda não corta a página.
+  function rolavel(no, limite) {
+    for (var p = no.parentElement; p && p !== limite; p = p.parentElement) {
       var ox = getComputedStyle(p).overflowX;
       if (ox === "auto" || ox === "scroll" || ox === "hidden") return true;
     }
     return false;
   }
-  function medir(id) {
-    var s = document.getElementById(id), largura = document.documentElement.clientWidth, cortados = [];
-    s.querySelectorAll("*").forEach(function (no) {
-      var r = no.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && (r.right > largura + 1 || r.left < -1) && !rolavel(no, s)) {
-        cortados.push(no.tagName.toLowerCase() + (no.id ? "#" + no.id : "") + " [" + Math.round(r.left) + ", " + Math.round(r.right) + "]");
+  function descrever(no) { return no.tagName.toLowerCase() + (no.id ? "#" + no.id : ""); }
+  // Caixas dos elementos e de cada linha de texto (um texto sem quebra pode passar da borda com a caixa dentro dela).
+  function cortes(raiz, largura, limite) {
+    var achados = [];
+    function conferir(nome, r) {
+      if (r.width > 0 && r.height > 0 && (r.left < -1 || r.right > largura + 1)) {
+        achados.push(nome + " [" + Math.round(r.left) + ", " + Math.round(r.right) + "]");
       }
+    }
+    [raiz].concat(Array.prototype.slice.call(raiz.querySelectorAll("*"))).forEach(function (no) {
+      if (!rolavel(no, limite)) conferir(descrever(no), no.getBoundingClientRect());
     });
+    var it = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT), n;
+    while ((n = it.nextNode())) {
+      if (!n.textContent.trim() || rolavel(n, limite) || n.parentElement.closest("svg")) continue;
+      var faixa = document.createRange(); faixa.selectNodeContents(n);
+      Array.prototype.forEach.call(faixa.getClientRects(), function (r) { conferir("texto de " + descrever(n.parentElement), r); });
+    }
+    return achados;
+  }
+  function medir(id) {
+    var s = document.getElementById(id), largura = document.documentElement.clientWidth;
+    var cortados = cortes(s, largura, document.body);
+    // Simula quem rola até o rodapé e arrasta para o lado: se a página for mais larga que a janela,
+    // o rodapé (fora das seções) aparece cortado à esquerda (left < 0).
+    // (rolagem instantânea: o CSS do painel usa scroll-behavior: smooth, que adiaria a medida)
+    window.scrollTo({ left: 1e6, top: document.documentElement.scrollHeight, behavior: "instant" });
+    var f = document.querySelector("footer");
+    var rodape = f ? cortes(f, largura, document.body) : ["footer ausente"];
+    var rf = f ? f.getBoundingClientRect() : { left: 0, right: 0, width: 0 };
+    var rolagem = window.scrollX;
+    window.scrollTo({ left: 0, top: 0, behavior: "instant" });
     return { secao: id, ativa: s.classList.contains("ativa"), altura: s.offsetHeight, largura_janela: largura,
-             largura_documento: document.documentElement.scrollWidth, cortados: cortados.slice(0, 10), n_cortados: cortados.length };
+             largura_documento: document.documentElement.scrollWidth, cortados: cortados.slice(0, 10), n_cortados: cortados.length,
+             rolagem_x: rolagem, rodape: { left: Math.round(rf.left), right: Math.round(rf.right), width: Math.round(rf.width) },
+             rodape_cortados: rodape.slice(0, 10), n_rodape_cortados: rodape.length };
   }
   window.addEventListener("load", function () {
     var ids = Array.prototype.map.call(document.querySelectorAll("#lateral nav a"), function (a) { return a.getAttribute("href").slice(1); });
     var secoes = [], i = 0;
     function proxima() {
       if (i >= ids.length) {
+        var resultado = JSON.stringify({ erros: erros, secoes: secoes, largura: window.innerWidth, altura: window.innerHeight });
         var pre = document.createElement("pre");
         pre.id = "%(id)s";
-        pre.textContent = JSON.stringify({ erros: erros, secoes: secoes, largura: window.innerWidth, altura: window.innerHeight });
+        pre.textContent = resultado;
         document.body.appendChild(pre);
+        if (window.parent !== window) window.parent.postMessage(resultado, "*");   // modo iframe (390 px)
         return;
       }
       location.hash = ids[i];
@@ -236,7 +270,8 @@ SCRIPT_VERIFICACAO = """<script>
 def pagina_instrumentada(html: str) -> str:
     """``index.html`` com ``SCRIPT_VERIFICACAO`` logo depois do ``<meta charset>``, antes de qualquer outro script."""
     marca = re.search(r"<meta charset=[^>]*>", html)
-    assert marca and marca.end() <= html.index("<script"), "index.html sem <meta charset> antes dos scripts"
+    assert marca and ("<script" not in html or marca.end() <= html.index("<script")), \
+        "index.html sem <meta charset> antes dos scripts"
     return html[:marca.end()] + "\n" + SCRIPT_VERIFICACAO + html[marca.end():]
 
 
@@ -250,28 +285,54 @@ def ler_resultado(dom: str) -> dict:
     return json.loads(html_mod.unescape(m.group(1)))
 
 
+def pagina_iframe_verificacao(url: str, largura: int, altura: int) -> str:
+    """Página auxiliar com o painel instrumentado num ``iframe``: grava no próprio DOM o resultado que o ``iframe``
+    manda por ``postMessage`` (usada para larguras menores que a janela mínima do Edge, como 390 px)."""
+    return pagina_iframe(url, largura, altura).replace(
+        "</body>",
+        "<script>window.addEventListener(\"message\", function (e) { var p = document.createElement(\"pre\"); "
+        f"p.id = \"{ID_RESULTADO}\"; p.textContent = e.data; document.body.appendChild(p); }});</script></body>")
+
+
 def verificar_console_e_layout(edge: Path, pasta_tmp: Path, docs: Path = DOCS, tamanho: tuple[int, int] = NOTEBOOK) -> dict:
     """Abre a cópia instrumentada do painel em ``tamanho`` (padrão 1366 × 768) e passa por todas as seções do menu.
 
-    Devolve os erros registrados e, por seção, se ela ficou ativa e quantos elementos passaram da borda
-    direita (ou esquerda) da janela fora de um contêiner com rolagem própria.
+    Devolve os erros registrados e, por seção, se ela ficou ativa, a largura do documento, a rolagem
+    horizontal possível e os elementos ou linhas de texto que passam da borda esquerda ou direita, na
+    seção e no rodapé (medido depois de rolar até o fim e para o lado, como faria quem lê). Larguras
+    menores que a janela mínima do Edge (492 px) são medidas num ``iframe`` dessa largura.
     """
     copia = Path(pasta_tmp) / "docs_verificacao"
     shutil.copytree(docs, copia, ignore=shutil.ignore_patterns("capturas"), dirs_exist_ok=True)
     (copia / "index.html").write_text(pagina_instrumentada((Path(docs) / "index.html").read_text(encoding="utf-8")),
                                       encoding="utf-8")
+    largura, altura = tamanho
+    alvo = (copia / "index.html").resolve().as_uri()
+    janela = largura
+    if largura < LARGURA_MIN_JANELA:
+        auxiliar = Path(pasta_tmp) / "verificacao_iframe.html"
+        auxiliar.write_text(pagina_iframe_verificacao(alvo, largura, altura), encoding="utf-8")
+        alvo, janela = auxiliar.resolve().as_uri(), LARGURA_JANELA_IFRAME
     r = subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
-                        "--hide-scrollbars", "--virtual-time-budget=30000", f"--window-size={tamanho[0]},{tamanho[1]}",
-                        "--dump-dom", (copia / "index.html").resolve().as_uri()],
+                        "--hide-scrollbars", "--virtual-time-budget=30000", f"--window-size={janela},{altura}",
+                        "--dump-dom", alvo],
                        capture_output=True, timeout=240, encoding="utf-8", errors="replace")
     return ler_resultado(r.stdout)
+
+
+def secao_sem_corte(s: dict) -> bool:
+    """Uma seção medida pela verificação está íntegra: ativa, sem rolagem horizontal da página e sem nada cortado
+    nas bordas, nem nela nem no rodapé (``<footer>`` e o seu texto, que ficam fora das seções)."""
+    return bool(s["ativa"] and s["n_cortados"] == 0 and s["largura_documento"] <= s["largura_janela"]
+                and s["rolagem_x"] == 0 and s["n_rodape_cortados"] == 0)
 
 
 def main(argv: list[str] | None = None) -> int:
     """Linha de comando: grava as capturas e, se pedido, compara com um commit e verifica console e layout."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--comparar", metavar="REF", help="commit de referência para comparar as seções antigas")
-    ap.add_argument("--verificar", action="store_true", help="console e tela de notebook (1366 × 768)")
+    ap.add_argument("--verificar", action="store_true",
+                    help="console e cortes (seções e rodapé) em 1366 × 768, 1920 × 1080, 1024 × 768 e 390 × 844")
     ap.add_argument("--sem-capturas", action="store_true", help="não regrava docs/capturas/")
     args = ap.parse_args(argv)
     edge = localizar_edge()
@@ -291,16 +352,20 @@ def main(argv: list[str] | None = None) -> int:
             for linha in comparar_secoes(edge, args.comparar, Path(tmp)):
                 print("  " + json.dumps(linha, ensure_ascii=False))
         if args.verificar:
-            res = verificar_console_e_layout(edge, Path(tmp))
-            print(f"[verificação] janela {res['largura']}x{res['altura']}; erros no console: {len(res['erros'])}")
-            for e in res["erros"]:
-                print("  " + json.dumps(e, ensure_ascii=False))
-            for s in res["secoes"]:
-                ok = s["ativa"] and s["n_cortados"] == 0 and s["largura_documento"] <= s["largura_janela"]
-                falhas += 0 if ok else 1
-                print(f"  {'ok ' if ok else 'ERRO'} {s['secao']}: ativa={s['ativa']} altura={s['altura']} "
-                      f"documento={s['largura_documento']}/{s['largura_janela']} px cortados={s['n_cortados']} {s['cortados']}")
-            falhas += len(res["erros"])
+            for tamanho in TAMANHOS_VERIFICACAO:
+                res = verificar_console_e_layout(edge, Path(tmp) / f"v{tamanho[0]}", tamanho=tamanho)
+                ruins = [s for s in res["secoes"] if not secao_sem_corte(s)]
+                print(f"[verificação {tamanho[0]}x{tamanho[1]}] área útil {res['largura']}x{res['altura']}; "
+                      f"seções: {len(res['secoes'])}; erros no console: {len(res['erros'])}; seções com corte: {len(ruins)}")
+                for e in res["erros"]:
+                    print("  " + json.dumps(e, ensure_ascii=False))
+                for s in res["secoes"]:
+                    ok = secao_sem_corte(s)
+                    print(f"  {'ok ' if ok else 'ERRO'} {s['secao']}: documento={s['largura_documento']}/{s['largura_janela']} px "
+                          f"rolagem_x={s['rolagem_x']} cortados={s['n_cortados']} rodapé=[{s['rodape']['left']}, "
+                          f"{s['rodape']['right']}] rodapé_cortados={s['n_rodape_cortados']}"
+                          + ("" if ok else f" {s['cortados']} {s['rodape_cortados']}"))
+                falhas += len(ruins) + len(res["erros"])
     return 1 if falhas else 0
 
 

@@ -442,7 +442,8 @@ def _texto(trecho: str) -> str:
     """Texto visível de um trecho de HTML (sem os SVG), com espaços normalizados."""
     import html as html_mod
 
-    sem_svg = re.sub(r"<svg.*?</svg>", " ", trecho, flags=re.DOTALL)
+    # <wbr> é só um ponto de quebra de linha (sem texto): sai sem deixar espaço no lugar
+    sem_svg = re.sub(r"<svg.*?</svg>", " ", trecho.replace("<wbr>", ""), flags=re.DOTALL)
     return re.sub(r"\s+", " ", html_mod.unescape(re.sub(r"<[^>]+>", " ", sem_svg)))
 
 
@@ -701,7 +702,8 @@ def test_ano_2026_renderizado_no_navegador(dom_2026, dados) -> None:
         assert termo.lower() not in txt.lower(), termo
     assert not re.search(r"\bven(ce|ceu|cem|cedor)\b|\bcausa|supera|melhor", txt, re.IGNORECASE)
     repro = dom.split('id="referencia-ibge"', 1)[1].split("</p>", 1)[0]
-    assert html_unescape(repro.split(">", 1)[1]) == a["referencia_ibge"] == REFERENCIA_IBGE
+    assert html_unescape(repro.split(">", 1)[1].replace("<wbr>", "")) == a["referencia_ibge"] == REFERENCIA_IBGE
+    assert "<wbr>" in repro   # a URL longa pode quebrar a linha (sem isso a página alargava e cortava o rodapé)
 
 
 def html_unescape(s: str) -> str:
@@ -913,3 +915,47 @@ def test_resposta_e_download_renderizados_no_navegador(dom_conclusoes, dados) ->
     assert download.count("Baixar PNG") == 9
     serie = dom.split('id="figuras-serie"', 1)[1].split("</div>", 1)[0]
     assert serie.count("<figure") == 2
+
+
+# ============================ Correção pós-Passo 6: URL longa alargava a página e cortava o rodapé à esquerda
+@pytest.mark.skipif(NODE is None, reason="Node.js não instalado")
+def test_partes_quebraveis_via_node(tmp_path: Path, dados) -> None:
+    """``partesQuebraveis`` só divide palavras longas, depois de "/", "_", "." ou "-", e juntar as partes devolve o
+    texto original; a referência do IBGE ganha pontos de quebra dentro da URL."""
+    script = """
+globalThis.window = globalThis;
+require(process.argv[2]);
+const L = require(process.argv[3]);
+const D = window.DADOS_CADERNO;
+const ref = D.ext_ano2026.referencia_ibge;
+console.log(JSON.stringify({ curto: L.partesQuebraveis("texto curto, sem quebra"), ref: L.partesQuebraveis(ref),
+  caminho: L.partesQuebraveis("Fonte: results/tables/ext_t01_avaliacao_2026_jan_out.csv") }));
+"""
+    caminho = tmp_path / "quebra.js"
+    caminho.write_text(script, encoding="utf-8")
+    r = subprocess.run([NODE, str(caminho), str(DOCS / "dados.js"), str(DOCS / "caderno_logica.js")],
+                       capture_output=True, text=True, encoding="utf-8", check=True)
+    out = json.loads(r.stdout)
+    assert out["curto"] == ["texto curto, sem quebra"]
+    assert "".join(out["ref"]) == dados["ext_ano2026"]["referencia_ibge"] and len(out["ref"]) > 5
+    assert all(p[-1] in "/_.-" for p in out["ref"][:-1])
+    assert "".join(out["caminho"]) == "Fonte: results/tables/ext_t01_avaliacao_2026_jan_out.csv"
+    assert out["caminho"][0] == "Fonte: results/"
+
+
+def test_referencia_do_ibge_escrita_com_pontos_de_quebra() -> None:
+    """As duas referências do IBGE (nota de ``#ano-2026`` e ``#reprodutibilidade``) usam ``textoQuebravel``; o CSS
+    congelado não mudou."""
+    js = (DOCS / "caderno.js").read_text(encoding="utf-8")
+    assert 'nota.appendChild(textoQuebravel(el("p"), "Fonte oficial: " + A.referencia_ibge));' in js
+    assert 'textoQuebravel($("referencia-ibge"), D.ext_ano2026.referencia_ibge);' in js
+    assert 'if (i) no.appendChild(el("wbr"));' in js and "L.partesQuebraveis(texto)" in js
+    assert _git("diff", "--name-only", COMMIT_BASE, "--", "docs/caderno.css").strip() == ""
+
+
+def test_nota_de_nov2026_com_quebras_no_navegador(dom_2026) -> None:
+    """No Edge, o parágrafo da fonte oficial em ``#ano-2026`` tem ``<wbr>`` dentro da URL e o mesmo texto literal."""
+    secao = dom_2026.split('id="nota-nov2026"', 1)[1].split("</div>", 1)[0]
+    fonte = [p for p in re.findall(r"<p>(.*?)</p>", secao, re.DOTALL) if p.startswith("Fonte oficial: ")]
+    assert len(fonte) == 1 and "<wbr>" in fonte[0]
+    assert html_unescape(fonte[0].replace("<wbr>", "")) == "Fonte oficial: " + REFERENCIA_IBGE

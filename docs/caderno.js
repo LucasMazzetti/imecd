@@ -38,6 +38,16 @@
     valores.forEach((v) => sel.appendChild(el("option", { value: v, texto: rotulo ? rotulo(v) : String(v) })));
     if (padrao !== undefined) sel.value = String(padrao);
   }
+  /** Põe o texto em "no" com um <wbr> entre as partes de L.partesQuebraveis: URLs e caminhos longos quebram a
+   linha em vez de alargar a página (o que, rolando para o lado, cortava o conteúdo e o rodapé à esquerda). */
+  function textoQuebravel(no, texto) {
+    no.textContent = "";
+    L.partesQuebraveis(texto).forEach((parte, i) => {
+      if (i) no.appendChild(el("wbr"));
+      no.appendChild(document.createTextNode(parte));
+    });
+    return no;
+  }
   function colocar(id, filho) { const a = $(id); a.innerHTML = ""; if (filho) a.appendChild(filho); }
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
@@ -903,7 +913,7 @@
     ], { legenda: `Commit ${P.commit_pre_divulgacao}. Fonte: ${fonteT04}` }));
     const nota = $("nota-nov2026"); nota.innerHTML = "";
     nota.appendChild(el("p", { texto: P.nota }));
-    nota.appendChild(el("p", { texto: "Fonte oficial: " + A.referencia_ibge }));
+    nota.appendChild(textoQuebravel(el("p"), "Fonte oficial: " + A.referencia_ibge));
 
     const porJanela = D.janelas.map((j) => L.prospectivaJanela(D, j));
     graficoBarras("grafico-nov2026", {
@@ -1002,7 +1012,7 @@
     const ul = el("ul");
     D.referencias_metodo.forEach((r) => ul.appendChild(el("li", { html: `<strong>${esc(r.referencia)}</strong>: ${esc(r.uso)}.` })));
     colocar("lista-referencias", ul);
-    $("referencia-ibge").textContent = D.ext_ano2026.referencia_ibge;
+    textoQuebravel($("referencia-ibge"), D.ext_ano2026.referencia_ibge);
     $("lista-referencias").appendChild(el("p", { class: "nota", texto: "Estudos da literatura comparada ainda com células NÃO VERIFICADAS ficam fora do painel até a conferência na fonte (WP-12)." }));
     colocar("tabela-ia", tabela([{ titulo: "Ferramenta", campo: "ferramenta", texto: true }, { titulo: "Registros", campo: "registros" },
       { titulo: "Pacotes de trabalho", campo: (r) => r.wps.join("; "), texto: true }], D.uso_ia,

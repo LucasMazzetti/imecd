@@ -333,6 +333,27 @@
     return saida;
   }
 
+  /**
+   Partes de um texto entre as quais o navegador pode quebrar a linha: só dentro de "palavras" longas (como uma
+   URL ou um caminho de arquivo), depois de "/", "_", "." ou "-". Juntar as partes devolve o texto original,
+   letra por letra; caderno.js põe um <wbr> (que não tem texto) entre elas, para a palavra não passar da borda.
+   */
+  function partesQuebraveis(texto) {
+    const LONGA = 24;
+    const partes = [];
+    let atual = "";
+    String(texto).split(/(\s+)/).forEach((tok) => {
+      if (tok.length <= LONGA || /\s/.test(tok)) { atual += tok; return; }
+      tok.split(/(?<=[\/_.\-])/).forEach((pedaco, i) => {
+        if (i === 0) { atual += pedaco; return; }
+        partes.push(atual);
+        atual = pedaco;
+      });
+    });
+    partes.push(atual);
+    return partes;
+  }
+
   /** Período de meses: ("2026-01", "2026-10") → "jan–out/2026"; anos diferentes → "nov/2025–fev/2026". */
   function fmtPeriodo(inicio, fim) {
     const [ai, mi] = inicio.split("-").map(Number), [af, mf] = fim.split("-").map(Number);
@@ -355,7 +376,7 @@
     linhasDM, casosPerdaAbsoluta, seriePrevisao, indiceMes, somarMeses, simularOrigem, janelaTreino, corDivergente,
     compararAncora, alternarModos, passoSeminario, sincronizarPasso, restaurarPasso, focoBarraSeminario, textoPassoSeminario,
     NOMES_EXT, nomeExt, metricaExt, parExt, vereditosExt, paresExt, horizontesFora, juntarLista,
-    ano, fmtData, fmtDataHora, porModelo, prospectivaJanela, avaliacao2026, fmtPeriodo,
+    ano, fmtData, fmtDataHora, porModelo, prospectivaJanela, avaliacao2026, fmtPeriodo, partesQuebraveis,
   };
   raiz.CadernoLogica = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
