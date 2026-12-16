@@ -42,7 +42,7 @@ TEXTO_DEC031 = (
 SIMPLES_APROVADOS = (
     "(i) em h = 1, o Focus é coletado até o dia 14 do próprio mês-alvo, quando parte das coletas de preços do mês "
     "já ocorreu; por isso essa vantagem não vale como previsão pura",
-    "(ii) IBC-Br e EPU vêm de uma única extração publicada em 02/11/2026, sem séries históricas não revisadas "
+    "(ii) IBC-Br e EPU vêm de uma única safra, extraída em 02/11/2026, sem séries históricas não revisadas "
     "(vintages); seus valores podem ter sido revisados depois de cada origem",
 )
 RESUMOS_APROVADOS = (
@@ -54,7 +54,7 @@ RESUMOS_APROVADOS = (
 # Frase que acompanha toda menção aos resultados da EXT-3 / G2 (os dois alertas juntos).
 FRASE_ALERTAS = "Valem os dois alertas obrigatórios da extensão: " + " e ".join(RESUMOS_APROVADOS) + "."
 # Textos antigos recusados pelo Codex (não podem voltar).
-SIMPLES_ANTIGOS = ("já conhece quase todo o mês", "não estavam disponíveis na época")
+SIMPLES_ANTIGOS = ("já conhece quase todo o mês", "não estavam disponíveis na época", "publicada em")
 # Montados por concatenação para que os próprios termos não apareçam literalmente neste arquivo.
 TERMOS_VEDADOS = ("melhor " + "modelo", "2026 mede o " + "viés", "não se " + "aplica", "testado em Python 3." + "13",
                   "isola a classe " + "de modelo", "quase " + "linear", "centenas de " + "séries", "DEC-0" + "20")
@@ -257,6 +257,8 @@ def test_alertas_literais_e_explicacoes_aprovadas(dados, csv) -> None:
     # o dia 14 e a data da safra batem com o literal do CSV (DEC-029)
     assert "dia 14" in literais[0] and "dia 14" in SIMPLES_APROVADOS[0] and "dia 14" in RESUMOS_APROVADOS[0]
     assert "2026-11-02" in literais[1] and "02/11/2026" in SIMPLES_APROVADOS[1] and "02/11/2026" in RESUMOS_APROVADOS[1]
+    # DEC-029: 02/11/2026 é a data da extração única (safra sem vintages), não de publicação
+    assert "extraída em 02/11/2026" in t["alertas"][1]["simples"]
     for antigo in SIMPLES_ANTIGOS:
         assert all(antigo not in a["simples"] + a["resumo"] for a in t["alertas"]), antigo
     assert t["prefixo_simples"] == "Em palavras simples:"
@@ -493,7 +495,12 @@ def test_secao_renderizada_no_navegador(dom, dados) -> None:
     for bloco in ("leitura-ext-razao", "leitura-ext-focus"):
         trecho = _texto(secao.split(f'id="{bloco}"', 1)[1].split("</div>", 1)[0])
         assert FRASE_ALERTAS in trecho, bloco
-    assert txt.count("Valem os alertas (i) e (ii) do início da seção.") == 2
+    # as legendas das duas tabelas (vereditos e todos os pares) trazem o texto completo dos dois alertas juntos
+    assert "Valem os alertas (i) e (ii) do início da seção." not in txt
+    for tab in ("tabela-ext-vereditos", "tabela-ext-pares"):
+        legenda = _texto(secao.split(f'id="{tab}"', 1)[1].split("</caption>", 1)[0].split("<caption>", 1)[1])
+        assert FRASE_ALERTAS in legenda, tab
+        assert all(r in legenda for r in RESUMOS_APROVADOS), tab
     ml = r["ml_x_arx_mesmo_conjunto"]
     assert (f"{ml['n_vereditos']} dos {ml['n_pares']} pares tiveram veredito, todos com RMSE menor do ARX "
             f"(razão A/B de {_f(ml['faixa_vereditos']['min'], 3)} a {_f(ml['faixa_vereditos']['max'], 3)}") in txt

@@ -879,7 +879,7 @@
       { titulo: "RMSE A × B (p.p.)", campo: "rmse", texto: true }, { titulo: "MAE A × B (p.p.)", campo: "mae", texto: true },
       { titulo: "Razão RMSE A/B", campo: "razao_rmse", fmt: f3 }, { titulo: "Razão MAE A/B", campo: "razao_mae", fmt: f3 },
       { titulo: "p de Holm", campo: "p_holm", fmt: fp }, colVeredito,
-    ], L.vereditosExt(D).map(linhaPar), { legenda: `Pares da extensão com veredito pela DEC-016: ${R.n_vereditos} de ${R.n_pares}. Valem os alertas (i) e (ii) do início da seção. Fonte: ${fonteT02} e ${fonteT03}` }));
+    ], L.vereditosExt(D).map(linhaPar), { legenda: `Pares da extensão com veredito pela DEC-016: ${R.n_vereditos} de ${R.n_pares}. ${textoAlertasExt()} Fonte: ${fonteT02} e ${fonteT03}` }));
     const div = R.mae_rmse_divergem;
     $("nota-ext-divergencia").textContent = `RMSE × MAE: em ${div.n} pares da extensão, a razão RMSE e a razão MAE apontam em direções opostas; ` +
       (div.n_com_veredito === 0 ? `todos ficaram com o veredito “${SEM}”.` : `${div.n_com_veredito} deles têm veredito pela DEC-016.`) +
@@ -894,7 +894,7 @@
         { titulo: "Razão RMSE A/B", campo: "razao_rmse", fmt: f3 }, { titulo: "Razão MAE A/B", campo: "razao_mae", fmt: f3 },
         { titulo: "p de Holm", campo: "p_holm", fmt: fp }, colVeredito,
         { titulo: "RMSE e MAE", campo: (r) => (r.mae_rmse_divergem ? "divergem: relatar os dois" : "mesma direção"), texto: true },
-      ], L.paresExt(D, j, h).map(linhaPar), { legenda: `Pares da extensão: janela ${nomeJ(j)}, h = ${h}. Valem os alertas (i) e (ii) do início da seção. Fonte: ${fonteT03}` }));
+      ], L.paresExt(D, j, h).map(linhaPar), { legenda: `Pares da extensão: janela ${nomeJ(j)}, h = ${h}. ${textoAlertasExt()} Fonte: ${fonteT03}` }));
     };
     $("ext-pares-janela").onchange = todos; $("ext-pares-h").onchange = todos; todos();
   }
@@ -954,9 +954,11 @@
   // e dos blocos já exportados; nenhum número escrito aqui.
   const hsLista = (lista) => L.juntarLista(lista.map(String));
   // Os dois alertas obrigatórios da EXT-3 (forma curta de D.ext_textos.alertas), citados em toda menção aos resultados.
-  function alertasExt() {
-    return "Valem os dois alertas obrigatórios da extensão: " + esc(L.juntarLista(D.ext_textos.alertas.map((a) => a.resumo))) + ".";
+  // textoAlertasExt: texto puro (para legendas de tabela, gravadas como texto); alertasExt: o mesmo, escapado para HTML.
+  function textoAlertasExt() {
+    return "Valem os dois alertas obrigatórios da extensão: " + L.juntarLista(D.ext_textos.alertas.map((a) => a.resumo)) + ".";
   }
+  function alertasExt() { return esc(textoAlertasExt()); }
   const nomesFocus = (F) => L.juntarLista([...new Set(F.pares.map((p) => L.nomeExt(D, p.modelo, p.conjunto)))]);
   function fraseExtensao() {
     const E = D.conclusoes.extensao, F = D.conclusoes.focus_hmax;

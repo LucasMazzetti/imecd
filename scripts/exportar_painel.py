@@ -138,7 +138,7 @@ PREFIXO_SIMPLES = "Em palavras simples:"
 ALERTAS_SIMPLES = {
     "alerta (i)": ("(i) em h = 1, o Focus é coletado até o dia 14 do próprio mês-alvo, quando parte das coletas "
                    "de preços do mês já ocorreu; por isso essa vantagem não vale como previsão pura"),
-    "alerta (ii)": ("(ii) IBC-Br e EPU vêm de uma única extração publicada em 02/11/2026, sem séries históricas "
+    "alerta (ii)": ("(ii) IBC-Br e EPU vêm de uma única safra, extraída em 02/11/2026, sem séries históricas "
                     "não revisadas (vintages); seus valores podem ter sido revisados depois de cada origem"),
 }
 # Forma curta de cada alerta, citada junto a toda menção aos resultados da EXT-3 (especificação, alertas
