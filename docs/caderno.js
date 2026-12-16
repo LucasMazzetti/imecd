@@ -795,7 +795,7 @@
     T.alertas.forEach((a) => caixa.appendChild(el("p", { texto: a.simples })));
 
     const conjuntos = [...new Set(D.ext_metricas.map((r) => r.conjunto))].filter((c) => c !== "Focus");
-    $("frase-ext").innerHTML = `O protocolo P3 usava só a história do IPCA. A extensão, registrada antes de qualquer código de modelagem (DEC-026, DEC-029 e DEC-030), compara ${conjuntos.length} conjuntos de informação: <strong>G0</strong> (só IPCA), <strong>G1</strong> (os ${D.coef_ridge.atributos.length} atributos do P3 mais a mediana Focus do mês-alvo) e <strong>G2</strong> (G1 mais variáveis exógenas em transformação estacionária: Selic, câmbio, IBC-Br e EPU). Em G1 e G2, os modelos são o ARX-sazonal, a Ridge, o LASSO e o Random Forest. O veredito segue a DEC-016, e toda razão é A/B, com o modelo A no numerador e o modelo B no denominador.`;
+    $("frase-ext").innerHTML = `O protocolo P3 usava só a história do IPCA. A extensão, registrada antes de qualquer código de modelagem (DEC-026, DEC-029 e DEC-030), compara ${conjuntos.length} conjuntos de informação: <strong>G0</strong> (só IPCA), <strong>G1</strong> (os ${D.coef_ridge.atributos.length} atributos do P3 mais a mediana Focus do mês-alvo) e <strong>G2</strong> (G1 mais variáveis exógenas em transformação estacionária: Selic, câmbio, IBC-Br e EPU). Em G1 e G2, os modelos são o ARX-sazonal, a Ridge, o LASSO e o Random Forest. O veredito segue a DEC-016, e toda razão é A/B, com o modelo A no numerador e o modelo B no denominador. ${alertasExt()}`;
     const fam = (f) => R.por_familia.find((x) => x.familia === f);
     const grade = $("cartoes-ext"); grade.innerHTML = "";
     [["Pares comparados", L.fmtInt(R.n_pares), R.por_familia.map((f) => f.familia).join(" e ")],
@@ -832,6 +832,7 @@
       `ML × ARX com a mesma informação (Ridge, LASSO ou Random Forest / ARX, mesmo conjunto): ${ml.n_vereditos} dos ${ml.n_pares} pares tiveram veredito` +
         (mlTodosArx && ml.n_vereditos ? `, todos com RMSE menor do ARX (razão A/B de ${f3(ml.faixa_vereditos.min)} a ${f3(ml.faixa_vereditos.max)}, h = ${L.juntarLista(ml.h_com_veredito.map(String))})` : "") +
         `; <strong>${ml.n_vereditos_razao_abaixo_de_1}</strong> com veredito favorável a Ridge, LASSO ou Random Forest.`,
+      alertasExt(),
     ], `${T.referencia_razao}. Fonte: ${fonteT03}.`);
 
     // Gráfico 2: RMSE do Focus puro, do ARX (G2) e da Ridge (G2) por h (nos pares com o Focus, ele é o denominador)
@@ -861,6 +862,7 @@
         h12.map((p) => `${esc(L.nomeExt(D, p.modelo_A, p.conjunto_A))}, janela ${esc(nomeJ(p.janela))}: <strong>${f3(p.rmse_A)}</strong> × <strong>${f3(p.rmse_B)}</strong> p.p. (razão A/B ${L.fmt(p.razao_rmse, 2)})`).join("; ") + ".",
       `Focus / AR-sazonal (G0) com veredito: ` + fx.map((p) => `h = ${p.h}, janela ${esc(nomeJ(p.janela))}, razão RMSE ${f3(p.razao_rmse)}`).join("; ") +
         ". Veja o alerta (i): nesse horizonte, a vantagem do Focus não vale como previsão pura.",
+      alertasExt(),
     ], `Fonte: ${fonteT02} e ${fonteT03}.`);
 
     // Tabelas: os pares com veredito (colunas da Tabela A1 do artigo) e todos os pares, com filtro
@@ -877,7 +879,7 @@
       { titulo: "RMSE A × B (p.p.)", campo: "rmse", texto: true }, { titulo: "MAE A × B (p.p.)", campo: "mae", texto: true },
       { titulo: "Razão RMSE A/B", campo: "razao_rmse", fmt: f3 }, { titulo: "Razão MAE A/B", campo: "razao_mae", fmt: f3 },
       { titulo: "p de Holm", campo: "p_holm", fmt: fp }, colVeredito,
-    ], L.vereditosExt(D).map(linhaPar), { legenda: `Pares da extensão com veredito pela DEC-016: ${R.n_vereditos} de ${R.n_pares}. Fonte: ${fonteT02} e ${fonteT03}` }));
+    ], L.vereditosExt(D).map(linhaPar), { legenda: `Pares da extensão com veredito pela DEC-016: ${R.n_vereditos} de ${R.n_pares}. Valem os alertas (i) e (ii) do início da seção. Fonte: ${fonteT02} e ${fonteT03}` }));
     const div = R.mae_rmse_divergem;
     $("nota-ext-divergencia").textContent = `RMSE × MAE: em ${div.n} pares da extensão, a razão RMSE e a razão MAE apontam em direções opostas; ` +
       (div.n_com_veredito === 0 ? `todos ficaram com o veredito “${SEM}”.` : `${div.n_com_veredito} deles têm veredito pela DEC-016.`) +
@@ -892,7 +894,7 @@
         { titulo: "Razão RMSE A/B", campo: "razao_rmse", fmt: f3 }, { titulo: "Razão MAE A/B", campo: "razao_mae", fmt: f3 },
         { titulo: "p de Holm", campo: "p_holm", fmt: fp }, colVeredito,
         { titulo: "RMSE e MAE", campo: (r) => (r.mae_rmse_divergem ? "divergem: relatar os dois" : "mesma direção"), texto: true },
-      ], L.paresExt(D, j, h).map(linhaPar), { legenda: `Pares da extensão: janela ${nomeJ(j)}, h = ${h}. Fonte: ${fonteT03}` }));
+      ], L.paresExt(D, j, h).map(linhaPar), { legenda: `Pares da extensão: janela ${nomeJ(j)}, h = ${h}. Valem os alertas (i) e (ii) do início da seção. Fonte: ${fonteT03}` }));
     };
     $("ext-pares-janela").onchange = todos; $("ext-pares-h").onchange = todos; todos();
   }
@@ -921,7 +923,7 @@
       alt: `Erro (observado − previsto) da previsão de ${L.fmtMes(P.mes_alvo)} para os ${D.modelos.length} modelos, nas ${D.janelas.length} janelas, na ordem fixa dos modelos`,
       series: D.janelas.map((j, i) => ({ nome: "janela " + nomeJ(j), cor: D.cor_observado, vazado: i > 0, valores: porJanela[i].map((p) => p.erro) })),
       dica: (g, s) => { const p = porJanela[s][g];
-        return `<b>${esc(nomeC(p.modelo))}</b>janela ${esc(nomeJ(p.janela))} · previsto ${f3(p.ipca_previsto)}% · observado ${L.fmt(P.ipca_observado, 2)}% · erro ${f3(p.erro)} p.p.`; },
+        return `<b>${esc(nomeC(p.modelo))}</b> janela ${esc(nomeJ(p.janela))} · previsto ${f3(p.ipca_previsto)}% · observado ${L.fmt(P.ipca_observado, 2)}% · erro ${f3(p.erro)} p.p.`; },
     });
     const colunasNov = [{ titulo: "Modelo", campo: (r) => nomeC(r.modelo), texto: true }];
     D.janelas.forEach((j, i) => colunasNov.push(
@@ -951,16 +953,19 @@
   // Tudo vem de D.conclusoes (exportado por sintese_conclusoes, a mesma fonte da frase da extensão em "Resposta")
   // e dos blocos já exportados; nenhum número escrito aqui.
   const hsLista = (lista) => L.juntarLista(lista.map(String));
+  // Os dois alertas obrigatórios da EXT-3 (forma curta de D.ext_textos.alertas), citados em toda menção aos resultados.
+  function alertasExt() {
+    return "Valem os dois alertas obrigatórios da extensão: " + esc(L.juntarLista(D.ext_textos.alertas.map((a) => a.resumo))) + ".";
+  }
   const nomesFocus = (F) => L.juntarLista([...new Set(F.pares.map((p) => L.nomeExt(D, p.modelo, p.conjunto)))]);
   function fraseExtensao() {
     const E = D.conclusoes.extensao, F = D.conclusoes.focus_hmax;
-    return `Na extensão com o Focus e variáveis exógenas (DEC-026), o ARX teve RMSE menor que o AR-sazonal só em h = ${hsLista(E.h_arx_rmse_menor)}, com veredito pela DEC-016 (em h = ${D.horizontes[0]}, vale o alerta (i) sobre o Focus); em h = ${F.h}, o Focus teve RMSE menor que ${esc(nomesFocus(F))} nos ${F.n_vereditos} pares com veredito. Síntese em <a href="#conclusoes">Principais conclusões</a>.`;
+    return `Na extensão com o Focus e variáveis exógenas (DEC-026), os vereditos favoráveis ao ARX contra o AR-sazonal pela DEC-016 (razão RMSE &lt; 1 e p de Holm &lt; ${L.fmt(D.dec016.nivel, 2)}) ficaram só em h = ${hsLista(E.h_arx_veredito_favoravel)}; nos demais pares, inclusive os com razão RMSE abaixo de 1 em h = ${hsLista(E.h_arx_razao_abaixo_de_1_sem_veredito)}, o veredito foi “${esc(SEM)}”. Em h = ${F.h}, o Focus teve RMSE menor que ${esc(nomesFocus(F))} nos ${F.n_vereditos} pares com veredito. ${alertasExt()} Síntese em <a href="#conclusoes">Principais conclusões</a>.`;
   }
 
   function conclusoes() {
     const C = D.conclusoes, Pm = C.primaria, E = C.extensao, F = C.focus_hmax, N = C.nov2026, P26 = C.periodo_2026;
     const ml = E.ml_x_arx, H = D.horizontes;
-    const simplesI = D.ext_textos.alertas[0].simples.replace(/^\(i\)\s*/, "");
     const nomeFocusPar = (p) => `${esc(L.nomeExt(D, p.modelo, p.conjunto))}, janela ${esc(nomeJ(p.janela))}`;
     const cartoes = [
       ["Disputa justa, sem vazamento", [
@@ -972,13 +977,15 @@
         `Razão RMSE / AR-sazonal entre <strong>${f3(Pm.razao_rmse_min)}</strong> e <strong>${f3(Pm.razao_rmse_max)}</strong> no recorte completo.`,
         `Vereditos em <a href="#significancia">As diferenças são significativas?</a>.`]],
       ["Informação econômica no curto prazo", [
-        `Com o Focus e variáveis exógenas (G1 e G2), o ARX teve RMSE menor que o AR-sazonal (G0), com veredito pela DEC-016, em h = ${hsLista(E.h_arx_rmse_menor)}; em h = ${hsLista(E.h_arx_sem_veredito)}: ${esc(SEM)}.`,
-        `Alerta (i) sobre o Focus em h = ${H[0]}: ${esc(simplesI)}.`,
+        `Com o Focus e variáveis exógenas (G1 e G2), os vereditos favoráveis ao ARX contra o AR-sazonal (G0) pela DEC-016 ficaram só em h = ${hsLista(E.h_arx_veredito_favoravel)} (${E.n_pares_arx_favoraveis} dos ${E.n_pares_arx_nesses_h} pares desses horizontes).`,
+        `Nos demais pares, inclusive os com razão RMSE abaixo de 1 em h = ${hsLista(E.h_arx_razao_abaixo_de_1_sem_veredito)}: ${esc(SEM)}; em h = ${hsLista(E.h_arx_sem_veredito)}, nenhum par teve veredito.`,
+        alertasExt(),
         `Com a mesma informação, Ridge, LASSO e Random Forest não tiveram veredito favorável contra o ARX: ${ml.n_vereditos} dos ${ml.n_pares} pares tiveram veredito, todos com RMSE menor do ARX.`,
         `Detalhes em <a href="#variaveis-economicas">Extensão: Focus e variáveis exógenas</a>.`]],
       [`Focus em h = ${F.h}`, [
         `As expectativas do Focus tiveram RMSE menor que ${esc(nomesFocus(F))} nos <strong>${F.n_vereditos}</strong> pares com veredito pela DEC-016 em h = ${F.h}: ${F.pares.map(nomeFocusPar).join("; ")}.`,
-        `Nos outros ${F.n_pares - F.n_vereditos} pares com o Focus em h = ${F.h}: ${esc(SEM)}.`]],
+        `Nos outros ${F.n_pares - F.n_vereditos} pares com o Focus em h = ${F.h}: ${esc(SEM)}.`,
+        alertasExt()]],
       [`${L.fmtMes(N.mes_alvo)} registrado antes do dado`, [
         `A previsão de ${L.fmtMes(N.mes_alvo)} foi gravada no commit <code>${esc(N.commit_curto)}</code>, antes da divulgação do IBGE de ${L.fmtData(N.data_divulgacao)}; o IPCA observado foi <strong>${L.fmt(N.ipca_observado, 2)}%</strong>.`,
         "Confronto descritivo de um único mês: sem teste estatístico e sem ordenação dos modelos.",
@@ -1046,7 +1053,7 @@
     ], `Regras pré-registradas: ${D.decs[0].id} a ${D.decs[D.decs.length - 1].id} (docs/diario_decisoes.md).`);
     leitura("sobre-limites", "O que o estudo não afirma", [
       "A avaliação é pseudo-fora-da-amostra: os algoritmos usam só o passado, mas o período de avaliação já tinha sido explorado numa versão anterior do projeto.",
-      "Todos os modelos recebem só a história do IPCA; o estudo não testa ambientes ricos em dados.",
+      `No protocolo principal (${esc(D.protocolo.rotulo_principal)}), todos os modelos recebem só a história do IPCA; esse protocolo não testa ambientes ricos em dados. A extensão com o Focus e variáveis exógenas (${esc(L.juntarLista([...new Set(D.ext_metricas.filter((r) => r.modelo === "arx").map((r) => r.conjunto))]))}) é apresentada à parte, com os seus alertas.`,
       "Não há vintages: a série é a da extração congelada, já revisada.",
       "Diferenças pontuais nas tabelas não decidem nada sozinhas; o veredito segue o critério abaixo.",
       "Os diagnósticos descrevem padrões dos erros e dos modelos, não causas.",

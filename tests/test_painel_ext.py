@@ -37,11 +37,24 @@ TEXTO_DEC031 = (
     "mantida. Só é permitido acrescentar seções, componentes e figuras. Todos os números vêm de results/tables/ via "
     "dados.js, gerado por script. Revoga a linha 458 da v1.2 só nesse escopo."
 )
+# Redações fiéis à DEC-029 (correção pedida pelo Codex): Focus até o dia 14 do mês-alvo em h = 1 e safra única de
+# IBC-Br e EPU (02/11/2026) sem vintages, com valores possivelmente revisados depois de cada origem.
 SIMPLES_APROVADOS = (
-    "(i) em 1 mês, o Focus já conhece quase todo o mês que está prevendo, então essa vantagem não conta como "
-    "previsão de verdade",
-    "(ii) duas variáveis usam dados já revisados, que não estavam disponíveis na época",
+    "(i) em h = 1, o Focus é coletado até o dia 14 do próprio mês-alvo, quando parte das coletas de preços do mês "
+    "já ocorreu; por isso essa vantagem não vale como previsão pura",
+    "(ii) IBC-Br e EPU vêm de uma única extração publicada em 02/11/2026, sem séries históricas não revisadas "
+    "(vintages); seus valores podem ter sido revisados depois de cada origem",
 )
+RESUMOS_APROVADOS = (
+    "alerta (i): em h = 1, o Focus é coletado até o dia 14 do próprio mês-alvo, e essa vantagem não vale como "
+    "previsão pura",
+    "alerta (ii): IBC-Br e EPU vêm de uma única extração (02/11/2026), sem vintages, e seus valores podem ter sido "
+    "revisados depois de cada origem",
+)
+# Frase que acompanha toda menção aos resultados da EXT-3 / G2 (os dois alertas juntos).
+FRASE_ALERTAS = "Valem os dois alertas obrigatórios da extensão: " + " e ".join(RESUMOS_APROVADOS) + "."
+# Textos antigos recusados pelo Codex (não podem voltar).
+SIMPLES_ANTIGOS = ("já conhece quase todo o mês", "não estavam disponíveis na época")
 # Montados por concatenação para que os próprios termos não apareçam literalmente neste arquivo.
 TERMOS_VEDADOS = ("melhor " + "modelo", "2026 mede o " + "viés", "não se " + "aplica", "testado em Python 3." + "13",
                   "isola a classe " + "de modelo", "quase " + "linear", "centenas de " + "séries", "DEC-0" + "20")
@@ -240,6 +253,12 @@ def test_alertas_literais_e_explicacoes_aprovadas(dados, csv) -> None:
     assert all(l in celulas for l in literais)
     assert literais[0].startswith("alerta (i): em h=1 o Focus") and "2026-11-02" in literais[1]
     assert tuple(a["simples"] for a in t["alertas"]) == SIMPLES_APROVADOS
+    assert tuple(a["resumo"] for a in t["alertas"]) == RESUMOS_APROVADOS
+    # o dia 14 e a data da safra batem com o literal do CSV (DEC-029)
+    assert "dia 14" in literais[0] and "dia 14" in SIMPLES_APROVADOS[0] and "dia 14" in RESUMOS_APROVADOS[0]
+    assert "2026-11-02" in literais[1] and "02/11/2026" in SIMPLES_APROVADOS[1] and "02/11/2026" in RESUMOS_APROVADOS[1]
+    for antigo in SIMPLES_ANTIGOS:
+        assert all(antigo not in a["simples"] + a["resumo"] for a in t["alertas"]), antigo
     assert t["prefixo_simples"] == "Em palavras simples:"
     assert t["referencia_razao"] == "abaixo de 1 = o ARX erra menos que o AR-sazonal"
 
@@ -273,10 +292,18 @@ def test_textos_novos_sem_termos_proibidos(dados) -> None:
 # ===================================================================== funções novas (sintético)
 def test_alertas_ext_exige_os_dois_alertas(exp) -> None:
     """``alertas_ext`` separa as células com "; " e recusa quando falta um dos alertas."""
-    t = pd.DataFrame({"alertas": ["alerta (i): a; alerta (ii): b (x, y)", "alerta (i): a", None]})
-    assert [a["literal"] for a in exp.alertas_ext(t)] == ["alerta (i): a", "alerta (ii): b (x, y)"]
+    t = pd.DataFrame({"alertas": ["alerta (i): até o dia 14; alerta (ii): safra 2026-11-02 (x, y)",
+                                  "alerta (i): até o dia 14", None]})
+    saida = exp.alertas_ext(t)
+    assert [a["literal"] for a in saida] == ["alerta (i): até o dia 14", "alerta (ii): safra 2026-11-02 (x, y)"]
+    assert [a["resumo"] for a in saida] == list(RESUMOS_APROVADOS)
     with pytest.raises(AssertionError):
-        exp.alertas_ext(pd.DataFrame({"alertas": ["alerta (i): a"]}))
+        exp.alertas_ext(pd.DataFrame({"alertas": ["alerta (i): até o dia 14"]}))
+    # literal do CSV sem o dia 14 ou sem a data da safra: os textos aprovados deixariam de ser fiéis
+    with pytest.raises(AssertionError):
+        exp.alertas_ext(pd.DataFrame({"alertas": ["alerta (i): a; alerta (ii): safra 2026-11-02"]}))
+    with pytest.raises(AssertionError):
+        exp.alertas_ext(pd.DataFrame({"alertas": ["alerta (i): dia 14; alerta (ii): b"]}))
 
 
 def test_faixa_vazia_e_preenchida(exp) -> None:
@@ -460,6 +487,13 @@ def test_secao_renderizada_no_navegador(dom, dados) -> None:
     for g in r["arx_x_ar_sazonal"]:
         assert f"h = {g['h']}, {g['n']} pares, razão RMSE de {_f(g['min'], 3)} a {_f(g['max'], 3)}" in txt
     assert f"Em h = 3, 6 e 12: {SEM}" in txt
+    # os dois alertas juntos na abertura (frase-ext) e em cada leitura de resultados (razão e Focus)
+    frase = _texto(secao.split('id="frase-ext"', 1)[1].split("</p>", 1)[0])
+    assert FRASE_ALERTAS in frase
+    for bloco in ("leitura-ext-razao", "leitura-ext-focus"):
+        trecho = _texto(secao.split(f'id="{bloco}"', 1)[1].split("</div>", 1)[0])
+        assert FRASE_ALERTAS in trecho, bloco
+    assert txt.count("Valem os alertas (i) e (ii) do início da seção.") == 2
     ml = r["ml_x_arx_mesmo_conjunto"]
     assert (f"{ml['n_vereditos']} dos {ml['n_pares']} pares tiveram veredito, todos com RMSE menor do ARX "
             f"(razão A/B de {_f(ml['faixa_vereditos']['min'], 3)} a {_f(ml['faixa_vereditos']['max'], 3)}") in txt
@@ -741,8 +775,17 @@ def test_conclusoes_exportadas_conferem_com_contagem_independente(dados, csv, ex
     # (3) ARX × AR-sazonal (G0) com veredito só em h = 1 e 2, todos com razão < 1; ML × ARX sem veredito pró-ML
     t03 = csv["t03"]
     arx = t03[(t03["modelo_A"] == "arx") & (t03["modelo_B"] == "ar_sazonal") & (t03["veredito"] != SEM)]
-    assert sorted(arx["h"].unique()) == c["extensao"]["h_arx_rmse_menor"] == [1, 2] and (arx["razao_rmse"] < 1).all()
+    assert sorted(arx["h"].unique()) == c["extensao"]["h_arx_veredito_favoravel"] == [1, 2]
+    assert (arx["razao_rmse"] < 1).all()
     assert c["extensao"]["h_arx_sem_veredito"] == [3, 6, 12]
+    todos_arx = t03[(t03["modelo_A"] == "arx") & (t03["modelo_B"] == "ar_sazonal")]
+    assert c["extensao"]["n_pares_arx_favoraveis"] == len(arx) == 7
+    assert c["extensao"]["n_pares_arx_nesses_h"] == int(todos_arx["h"].isin([1, 2]).sum()) == 8
+    # razão < 1 sem veredito (Codex: h = 3 com 0,983003, 0,987334 e 0,983080; h = 2 deslizante G2 com 0,912364)
+    abaixo = todos_arx[(todos_arx["veredito"] == SEM) & (todos_arx["razao_rmse"] < 1)]
+    assert sorted(abaixo["h"].unique()) == c["extensao"]["h_arx_razao_abaixo_de_1_sem_veredito"] == [2, 3]
+    assert sorted(round(x, 6) for x in abaixo[abaixo["h"] == 3]["razao_rmse"]) == [0.983003, 0.98308, 0.987334]
+    assert "h_arx_rmse_menor" not in c["extensao"]
     mlx = t03[t03["modelo_A"].isin(["ridge", "lasso", "rf"]) & (t03["modelo_B"] == "arx")
               & (t03["conjunto_A"] == t03["conjunto_B"])]
     com = mlx[mlx["veredito"] != SEM]
@@ -871,8 +914,10 @@ def test_conclusoes_renderizadas_no_navegador(dom_conclusoes, dados) -> None:
         "só a informação disponível na origem m(t)",
         f"Ridge e Random Forest ficaram {SEM} em relação ao AR-sazonal nos 20 pares da família primária (DEC-016)",
         "Razão RMSE / AR-sazonal entre 1,009 e 1,087 no recorte completo",
-        "o ARX teve RMSE menor que o AR-sazonal (G0), com veredito pela DEC-016, em h = 1 e 2; em h = 3, 6 e 12: " + SEM,
-        "Alerta (i) sobre o Focus em h = 1:",
+        "os vereditos favoráveis ao ARX contra o AR-sazonal (G0) pela DEC-016 ficaram só em h = 1 e 2 (7 dos 8 pares "
+        "desses horizontes)",
+        f"Nos demais pares, inclusive os com razão RMSE abaixo de 1 em h = 2 e 3: {SEM}; em h = 3, 6 e 12, nenhum par "
+        "teve veredito",
         "Ridge, LASSO e Random Forest não tiveram veredito favorável contra o ARX: 5 dos 60 pares tiveram veredito, "
         "todos com RMSE menor do ARX",
         "As expectativas do Focus tiveram RMSE menor que ARX (G2) e Ridge (G2) nos 3 pares com veredito pela DEC-016 em "
@@ -889,6 +934,11 @@ def test_conclusoes_renderizadas_no_navegador(dom_conclusoes, dados) -> None:
         assert trecho in txt, trecho
     for alvo in ("#previsao-feita", "#significancia", "#variaveis-economicas", "#ano-2026", "#extensao"):
         assert f'href="{alvo}"' in secao, alvo
+    # cartões com resultados da EXT-3 / G2 (3: informação econômica; 4: Focus em h = 12) citam os dois alertas
+    for n in (3, 4):
+        cartao = _texto(secao.split(f'id="conclusao-{n}"', 1)[1].split('id="conclusao-', 1)[0])
+        assert FRASE_ALERTAS in cartao, n
+    assert "RMSE menor que o AR-sazonal só em" not in txt
     assert f'<a href="{URL_REPOSITORIO}" rel="noopener">{URL_REPOSITORIO}</a>' in secao
     for termo in TERMOS_VEDADOS:
         assert termo.lower() not in txt.lower(), termo
@@ -901,9 +951,12 @@ def test_resposta_e_download_renderizados_no_navegador(dom_conclusoes, dados) ->
     dom = dom_conclusoes
     frase = dom.split('id="frase-resposta-extensao">', 1)[1].split("</p>", 1)[0]
     txt = _texto(frase)
-    assert ("o ARX teve RMSE menor que o AR-sazonal só em h = 1 e 2, com veredito pela DEC-016 (em h = 1, vale o "
-            "alerta (i) sobre o Focus); em h = 12, o Focus teve RMSE menor que ARX (G2) e Ridge (G2) nos 3 pares com "
+    assert ("os vereditos favoráveis ao ARX contra o AR-sazonal pela DEC-016 (razão RMSE < 1 e p de Holm < 0,05) "
+            "ficaram só em h = 1 e 2; nos demais pares, inclusive os com razão RMSE abaixo de 1 em h = 2 e 3, o "
+            f"veredito foi “{SEM}”. Em h = 12, o Focus teve RMSE menor que ARX (G2) e Ridge (G2) nos 3 pares com "
             "veredito") in txt
+    assert FRASE_ALERTAS in txt
+    assert "teve RMSE menor que o AR-sazonal só em" not in txt
     assert '<a href="#conclusoes">Principais conclusões</a>' in frase
     download = dom.split('id="figuras-download"', 1)[1].split("</h3>", 1)[0]
     legendas = [html_unescape(c) for c in re.findall(r"<figcaption>([^<]+)<a ", download)]
@@ -959,3 +1012,31 @@ def test_nota_de_nov2026_com_quebras_no_navegador(dom_2026) -> None:
     fonte = [p for p in re.findall(r"<p>(.*?)</p>", secao, re.DOTALL) if p.startswith("Fonte oficial: ")]
     assert len(fonte) == 1 and "<wbr>" in fonte[0]
     assert html_unescape(fonte[0].replace("<wbr>", "")) == "Fonte oficial: " + REFERENCIA_IBGE
+
+
+def test_ressalvas_do_codex_sobre_e_dica_de_nov2026() -> None:
+    """"Sobre o estudo" delimita "só a história do IPCA" ao protocolo principal P3 (há também G1/G2), e a dica do
+    gráfico de nov/2026 tem espaço entre o nome do modelo e "janela"."""
+    js = (DOCS / "caderno.js").read_text(encoding="utf-8")
+    assert "No protocolo principal (${esc(D.protocolo.rotulo_principal)}), todos os modelos recebem só a história do IPCA" in js
+    assert '"Todos os modelos recebem só a história do IPCA' not in js
+    assert 'D.ext_metricas.filter((r) => r.modelo === "arx")' in js and "é apresentada à parte" in js
+    assert "</b> janela ${esc(nomeJ(p.janela))} · previsto" in js and "</b>janela" not in js
+
+
+def test_sobre_renderizado_delimita_ao_p3(dados) -> None:
+    """No Edge: "Sobre o estudo" diz que a restrição à história do IPCA vale para o protocolo principal (P3, Etapa 3)
+    e que a extensão G1/G2 é apresentada à parte; o rótulo vem de ``regras_protocolo`` (constante do exportador)."""
+    assert dados["protocolo"]["rotulo_principal"] == "P3, Etapa 3"
+    edge = _edge()
+    if edge is None:
+        pytest.skip("Microsoft Edge não instalado")
+    url = (DOCS / "index.html").resolve().as_uri() + "#sobre"
+    r = subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+                        "--virtual-time-budget=10000", "--dump-dom", url],
+                       capture_output=True, timeout=180, encoding="utf-8", errors="replace")
+    secao = r.stdout.split('<section id="sobre"', 1)[1].split("</section>", 1)[0]
+    txt = _texto(secao)
+    assert ("No protocolo principal (P3, Etapa 3), todos os modelos recebem só a história do IPCA; esse protocolo não "
+            "testa ambientes ricos em dados. A extensão com o Focus e variáveis exógenas (G1 e G2) é apresentada à "
+            "parte, com os seus alertas.") in txt

@@ -136,10 +136,28 @@ NOMES_RECORTES = {"completo": "completo", "sem_2020_2022": "sem 2020–2022"}
 SEM_EVIDENCIA = "sem evidência de diferença"
 PREFIXO_SIMPLES = "Em palavras simples:"
 ALERTAS_SIMPLES = {
-    "alerta (i)": ("(i) em 1 mês, o Focus já conhece quase todo o mês que está prevendo, então essa vantagem "
-                   "não conta como previsão de verdade"),
-    "alerta (ii)": "(ii) duas variáveis usam dados já revisados, que não estavam disponíveis na época",
+    "alerta (i)": ("(i) em h = 1, o Focus é coletado até o dia 14 do próprio mês-alvo, quando parte das coletas "
+                   "de preços do mês já ocorreu; por isso essa vantagem não vale como previsão pura"),
+    "alerta (ii)": ("(ii) IBC-Br e EPU vêm de uma única extração publicada em 02/11/2026, sem séries históricas "
+                    "não revisadas (vintages); seus valores podem ter sido revisados depois de cada origem"),
 }
+# Forma curta de cada alerta, citada junto a toda menção aos resultados da EXT-3 (especificação, alertas
+# obrigatórios "repetidos em toda menção aos resultados"); fiel à DEC-029, como os textos acima.
+ALERTAS_RESUMO = {
+    "alerta (i)": ("alerta (i): em h = 1, o Focus é coletado até o dia 14 do próprio mês-alvo, e essa vantagem "
+                   "não vale como previsão pura"),
+    "alerta (ii)": ("alerta (ii): IBC-Br e EPU vêm de uma única extração (02/11/2026), sem vintages, e seus "
+                    "valores podem ter sido revisados depois de cada origem"),
+}
+# Trechos que o texto simples e o literal do CSV (ext_t03) precisam ter em comum (DEC-029): o dia 14 do
+# Focus em h = 1 e a data da safra única de IBC-Br e EPU. Conferidos em ``alertas_ext``.
+ALERTAS_ANCORAS = {
+    "alerta (i)": ("dia 14", "dia 14"),
+    "alerta (ii)": ("2026-11-02", "02/11/2026"),
+}
+# Protocolo principal do estudo (modo "P3" das constantes do protocolo, Etapa 3): em "Sobre o estudo", a frase "só a história
+# do IPCA" vale para ele; a extensão G1/G2 é apresentada à parte.
+ROTULO_PROTOCOLO_PRINCIPAL = "P3, Etapa 3"
 LEGENDA_REFERENCIA_RAZAO = "abaixo de 1 = o ARX erra menos que o AR-sazonal"
 # Colunas de ext_t04 que têm um único valor (o mesmo em todas as linhas) e as que variam por modelo
 COLUNAS_UNICAS_T04 = ("origem", "mes_alvo", "horizonte", "ipca_observado", "commit_pre_divulgacao",
@@ -323,9 +341,12 @@ def especificacoes_modelos() -> list[dict]:
 
 
 def regras_protocolo() -> dict:
-    """Constantes do protocolo P3 usadas na linha do tempo (janela de 96 meses, primeira linha do ML e validação interna)."""
+    """Constantes do protocolo P3 usadas na linha do tempo (janela de 96 meses, primeira linha do ML e validação interna)
+    e o rótulo do protocolo principal (``ROTULO_PROTOCOLO_PRINCIPAL``), citado em "Sobre o estudo"."""
     w = prot_const.W_DESLIZANTE
+    assert ROTULO_PROTOCOLO_PRINCIPAL.split(",")[0] in prot_const.MODOS, "rótulo do protocolo principal desconhecido"
     return {
+        "rotulo_principal": ROTULO_PROTOCOLO_PRINCIPAL,
         "w_deslizante": w,
         "defasagens": 12,
         "primeira_linha_ml": _aaaamm(prot_const.PRIMEIRA_LINHA_ML),
@@ -353,8 +374,9 @@ def alertas_ext(t03: pd.DataFrame) -> list[dict]:
     """Os 2 alertas obrigatórios da EXT-3, com o texto literal da coluna ``alertas`` de ``ext_t03``.
 
     Cada célula pode juntar os dois alertas com ``"; "``. Devolve, na ordem (i) e (ii), o rótulo,
-    o texto literal do CSV e a explicação aprovada "em palavras simples" (``ALERTAS_SIMPLES``).
-    Levanta ``AssertionError`` se não houver exatamente os dois alertas esperados.
+    o texto literal do CSV, a explicação aprovada "em palavras simples" (``ALERTAS_SIMPLES``) e a forma
+    curta citada junto aos resultados (``ALERTAS_RESUMO``). Levanta ``AssertionError`` se não houver
+    exatamente os dois alertas esperados ou se o dia 14 e a data da safra não baterem com o literal.
     """
     textos = []
     for celula in t03["alertas"].dropna().astype(str):
@@ -364,7 +386,11 @@ def alertas_ext(t03: pd.DataFrame) -> list[dict]:
                 textos.append(parte)
     por_rotulo = {t.split(":", 1)[0]: t for t in textos}
     assert len(textos) == len(por_rotulo) == 2 and set(por_rotulo) == set(ALERTAS_SIMPLES), sorted(por_rotulo)
-    return [{"rotulo": rotulo, "literal": por_rotulo[rotulo], "simples": simples}
+    assert set(ALERTAS_RESUMO) == set(ALERTAS_SIMPLES)
+    for rotulo, (no_literal, no_simples) in ALERTAS_ANCORAS.items():
+        assert no_literal in por_rotulo[rotulo], rotulo
+        assert no_simples in ALERTAS_SIMPLES[rotulo] and no_simples in ALERTAS_RESUMO[rotulo], rotulo
+    return [{"rotulo": rotulo, "literal": por_rotulo[rotulo], "simples": simples, "resumo": ALERTAS_RESUMO[rotulo]}
             for rotulo, simples in ALERTAS_SIMPLES.items()]
 
 
@@ -516,11 +542,19 @@ def sintese_conclusoes(dados: dict, diario: str, readme: str) -> dict:
     assert len(v) == len(modelos_ml) * len(dados["horizontes"]) * len(dados["janelas"])
     n_sem = sum(r["veredito"] == sem for r in v)
     assert n_sem == len(v), "família primária com veredito: a frase de 'sem evidência de diferença' não vale"
-    # (3) extensão: ARX × AR-sazonal só com RMSE menor do ARX; ML × ARX sem veredito favorável ao ML
+    # (3) extensão: vereditos ARX × AR-sazonal todos favoráveis ao ARX; ML × ARX sem veredito favorável ao ML
     r_ext = dados["ext_resumo"]
     arx = r_ext["arx_x_ar_sazonal"]
     assert arx and all(g["max"] < 1 for g in arx), "ARX × AR-sazonal com veredito e razão ≥ 1"
     h_arx = [g["h"] for g in arx]
+    # todos os pares ARX × AR-sazonal (G1 e G2 contra G0): quantos têm veredito favorável nesses horizontes e
+    # em que horizontes há razão < 1 sem veredito (a restrição a h_arx vale para os vereditos, não para o RMSE)
+    pares_arx = [p for p in dados["ext_pares"] if p["modelo_A"] == "arx" and p["modelo_B"] == "ar_sazonal"]
+    assert pares_arx and all(p["conjunto_B"] == "G0" for p in pares_arx)
+    fav = [p for p in pares_arx if p["veredito"] != sem]
+    assert sorted({p["h"] for p in fav}) == sorted(h_arx) and all(p["razao_rmse"] < 1 for p in fav)
+    assert len(fav) == sum(g["n"] for g in arx), "contagem de vereditos ARX diferente de ext_resumo"
+    abaixo_sem = sorted({p["h"] for p in pares_arx if p["veredito"] == sem and p["razao_rmse"] < 1})
     ml = r_ext["ml_x_arx_mesmo_conjunto"]
     assert ml["n_vereditos_razao_abaixo_de_1"] == 0, "há veredito favorável a Ridge, LASSO ou Random Forest contra o ARX"
     # (4) Focus em h = 12: os pares com veredito têm todos RMSE menor do Focus
@@ -538,7 +572,10 @@ def sintese_conclusoes(dados: dict, diario: str, readme: str) -> dict:
     return {
         "primaria": {"modelos": modelos_ml, "n_pares": len(v), "n_sem_evidencia": n_sem,
                      "razao_rmse_min": min(razoes), "razao_rmse_max": max(razoes)},
-        "extensao": {"h_arx_rmse_menor": h_arx,
+        "extensao": {"h_arx_veredito_favoravel": h_arx,
+                     "n_pares_arx_favoraveis": len(fav),
+                     "n_pares_arx_nesses_h": sum(p["h"] in h_arx for p in pares_arx),
+                     "h_arx_razao_abaixo_de_1_sem_veredito": abaixo_sem,
                      "h_arx_sem_veredito": [h for h in dados["horizontes"] if h not in h_arx],
                      "ml_x_arx": {"n_pares": ml["n_pares"], "n_vereditos": ml["n_vereditos"],
                                   "n_favoraveis_ml": ml["n_vereditos_razao_abaixo_de_1"]}},
